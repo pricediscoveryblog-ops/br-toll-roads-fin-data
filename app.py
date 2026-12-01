@@ -351,6 +351,56 @@ def agrupar_pracas(p: pd.DataFrame, ordem: pd.Series, n: int) -> pd.DataFrame:
     return out
 
 
+MODOS_CRESC = {
+    "ltm_aa": "LTM a/a (12 meses acumulados vs os 12 anteriores)",
+    "ltm_bz": "LTM base zero (acumulado desde o início do prazo)",
+    "mes_aa": "Mensal a/a (mês vs mesmo mês do ano anterior)",
+    "mes_mm": "Mensal m/m (mês vs mês anterior)",
+}
+
+
+def cresc_pracas(pm: pd.DataFrame, modo: str, mesmas: bool, mes_base=None) -> tuple[pd.DataFrame, dict]:
+    """Crescimento do tráfego de uma SPE a partir da matriz praça x mês (`pracas_mensal`).
+    modo: ltm_aa / ltm_bz (base = `mes_base`) / mes_aa / mes_mm. Com `mesmas`, só entram as praças com tráfego nas duas
+    pontas da comparação (no LTM: os 12 meses completos com tráfego nas duas janelas), de modo que praça nova, desativada
+    ou renomeada não infla nem derruba o crescimento. Devolve (mês: nivel, cresc, n_comp, n_fora) e as partes por praça."""
+    if modo.startswith("ltm"):
+        cur = pm.rolling(12, min_periods=12).sum()
+        act = (pm > 0).astype(float).rolling(12, min_periods=12).sum().eq(12)
+    else:
+        cur, act = pm, pm > 0
+    if modo == "ltm_bz":
+        mb = pd.Timestamp(mes_base) if mes_base is not None else None
+        if mb is None or mb not in cur.index:
+            bas = pd.DataFrame(np.nan, index=cur.index, columns=cur.columns)
+            act_b = pd.DataFrame(False, index=cur.index, columns=cur.columns)
+        else:
+            bas = pd.DataFrame(np.tile(cur.loc[mb].values, (len(cur), 1)), index=cur.index, columns=cur.columns)
+            act_b = pd.DataFrame(np.tile(act.loc[mb].values, (len(cur), 1)), index=cur.index, columns=cur.columns)
+    else:
+        k = 1 if modo == "mes_mm" else 12
+        bas, act_b = cur.shift(k), act.shift(k, fill_value=False)
+    tem = cur.notna() & bas.notna()
+    mask = (act & act_b & tem) if mesmas else tem
+    num = cur.where(mask).sum(axis=1, min_count=1)
+    den = bas.where(mask).sum(axis=1, min_count=1)
+    res = pd.DataFrame({"nivel": cur.sum(axis=1, min_count=1),
+                        "cresc": (num / den.where(den > 0) - 1).replace([np.inf, -np.inf], np.nan),
+                        "n_comp": mask.sum(axis=1),
+                        "n_fora": ((act | act_b) & tem & ~mask).sum(axis=1)})
+    return res, {"cur": cur, "bas": bas, "mask": mask, "den": den}
+
+
+@st.cache_data(ttl=TTL, show_spinner=False)
+def cresc_por_spe(modo: str, mesmas: bool, ate: str | None = None, mes_base: str | None = None) -> pd.DataFrame:
+    """Crescimento (mesma medida de `cresc_pracas`) de todas as SPEs: linhas = mês, colunas = SPE."""
+    t = trafego_mensal()
+    if ate:
+        t = t[t.mes <= pd.Timestamp(ate)]
+    out = {i: cresc_pracas(pracas_mensal(ti), modo, mesmas, mes_base)[0].cresc for i, ti in t.groupby("id_concessao")}
+    return pd.DataFrame(out).sort_index() if out else pd.DataFrame()
+
+
 def nz(s):
     return s.fillna(0.0)
 
@@ -1412,76 +1462,102 @@ with aba_op:
                    f"os dados da {fonte}). Praça que some ou aparece pode ser abertura, desativação ou só troca de nome na "
                    "fonte — a ANTT, por exemplo, renomeia praças e cria pórticos de free flow.")
 
-        # ---------- crescimento: LTM (tira a sazonalidade) com comparações e decomposição por praça
+        # ---------- crescimento: LTM (tira a sazonalidade) ou mensal, com opção de mesmas praças
         st.markdown("#### Crescimento")
-        lp = pm.rolling(12, min_periods=12).sum()           # LTM por praça
-        tot = lp.sum(axis=1, min_count=1)
-        g = pd.DataFrame({"mes": tot.index, "ltm": tot.values})
-        g["cresc"] = g.ltm / g.ltm.shift(12) - 1           # a/a no calendário completo, depois recortado
-        g = g.dropna(subset=["ltm"]).reset_index(drop=True)
-        if len(g) < 2:
-            st.info("Menos de 13 meses de tráfego publicados: sem série de crescimento em 12 meses acumulados.")
+        c1, c2, c3 = st.columns([1.1, 1.5, 1.7])
+        modo_k = c1.radio("Medida", list(MODOS_CRESC), format_func=MODOS_CRESC.get, key="op_cresc_modo",
+                          help="LTM = 12 meses acumulados (neutraliza a sazonalidade). Mensal a/a = cada mês contra o mesmo "
+                               "mês do ano anterior (também neutraliza a sazonalidade, mas é mais ruidoso: feriados, dias "
+                               "úteis). Mensal m/m = cada mês contra o anterior (contém sazonalidade).")
+        mesmas = c1.toggle("Apenas mesmas praças", key="op_mesmas", disabled=n_pracas < 2,
+                           help="Compara só as praças com tráfego nas duas pontas de cada comparação (no LTM: os 12 meses "
+                                "completos nas duas janelas). Praça que entrou (ou saiu/foi renomeada) entre um período e "
+                                "outro fica fora, e o crescimento não captura a abertura. Vale também para as medianas, a "
+                                "cesta e a decomposição." if n_pracas >= 2 else "Só uma praça publicada para esta SPE.")
+        ltm_m = modo_k.startswith("ltm")
+        aa = modo_k != "ltm_bz"
+        cmp_pib = c1.checkbox("Comparar com o PIB real", key="op_pib", disabled=modo_k == "mes_mm",
+                              help="Sem PIB mensal: na comparação m/m não há série equivalente." if modo_k == "mes_mm" else None)
+        decomp = c1.checkbox("Decompor por praça", key="op_decomp", disabled=n_pracas < 2,
+                             help="Quanto cada praça somou (ou tirou) do crescimento total." if n_pracas >= 2
+                             else "Só uma praça publicada para esta SPE.")
+        outras = sorted(i for i in traf.id_concessao.unique() if i != op)
+        ids_gr = [] if info["grupo"] == SEM_GRUPO else [i for i in cad[cad.grupo == info["grupo"]].id if i in outras]
+        ids_rg = [i for i in cad[cad.regiao == info["regiao"]].id if i in outras]
+        op_med = {f"Grupo {info['grupo']} (demais SPEs, {len(ids_gr)})": ids_gr,
+                  f"Região {REGIOES.get(info['regiao'], info['regiao'])} (demais SPEs, {len(ids_rg)})": ids_rg,
+                  f"Todas as SPEs da base (demais, {len(outras)})": outras}
+        op_med = {k_: v_ for k_, v_ in op_med.items() if v_}
+        meds = c2.multiselect("Comparar com a mediana de", list(op_med), key=f"op_cmp_med_{op}")
+        cesta = c3.multiselect("Cesta de SPEs", outras, key=f"op_cesta_{op}",
+                               format_func=lambda i: f"{nomes.get(i, i)} ({cad.set_index('id').grupo.get(i, '')})")
+        cesta_modo = c3.radio("Mostrar a cesta como", ["Mediana da cesta", "Cada SPE"], horizontal=True,
+                              key="op_cesta_modo", disabled=not cesta)
+
+        niv_tot = cresc_pracas(pm, modo_k, mesmas, pm.index[0])[0].nivel.dropna()
+        teste = cresc_pracas(pm, modo_k, mesmas, niv_tot.index[0] if len(niv_tot) else None)[0]
+        if len(niv_tot) < 2 or (aa and teste.cresc.notna().sum() == 0):
+            st.info("Tráfego publicado insuficiente para esta medida (" + (
+                "precisa de 13 meses para o LTM" if ltm_m else "precisa de 2 meses no m/m e 13 no a/a")
+                    + (" e de praças em comum nas duas pontas" if mesmas else "") + ").")
         else:
-            L = ltm_por_spe(REF_ATE)
-            outras = [c_ for c_ in L.columns if c_ != op]
-            ids_gr = [] if info["grupo"] == SEM_GRUPO else [i for i in cad[cad.grupo == info["grupo"]].id if i in outras]
-            ids_rg = [i for i in cad[cad.regiao == info["regiao"]].id if i in outras]
-            c1, c2, c3 = st.columns([1.1, 1.5, 1.7])
-            modo_c = c1.radio("Medida", ["a/a (LTM vs LTM anterior)", "Base zero (acumulado desde o início)"],
-                              key="op_cresc")
-            cmp_pib = c1.checkbox("Comparar com o PIB real", key="op_pib")
-            decomp = c1.checkbox("Decompor por praça", key="op_decomp", disabled=n_pracas < 2,
-                                 help="Quanto cada praça somou (ou tirou) do crescimento total." if n_pracas >= 2
-                                 else "Só uma praça publicada para esta SPE.")
-            op_med = {f"Grupo {info['grupo']} (demais SPEs, {len(ids_gr)})": ids_gr,
-                      f"Região {REGIOES.get(info['regiao'], info['regiao'])} (demais SPEs, {len(ids_rg)})": ids_rg,
-                      f"Todas as SPEs da base (demais, {len(outras)})": outras}
-            op_med = {k_: v_ for k_, v_ in op_med.items() if v_}
-            meds = c2.multiselect("Comparar com a mediana de", list(op_med), key=f"op_cmp_med_{op}")
-            cesta = c3.multiselect("Cesta de SPEs", outras, key=f"op_cesta_{op}",
-                                   format_func=lambda i: f"{nomes.get(i, i)} ({cad.set_index('id').grupo.get(i, '')})")
-            cesta_modo = c3.radio("Mostrar a cesta como", ["Mediana da cesta", "Cada SPE"], horizontal=True,
-                                  key="op_cesta_modo", disabled=not cesta)
-            g["rot"] = g.mes.dt.strftime("%m/%Y")
-            xs_t = list(g.rot)
+            xs_t = [f"{d:%m/%Y}" for d in niv_tot.index]
             p0, p1 = st.select_slider("Prazo analisado", options=xs_t, value=(xs_t[max(0, len(xs_t) - 61)], xs_t[-1]),
-                                      key=f"op_traf_prazo_{op}")
+                                      key=f"op_traf_prazo_{op}_{'ltm' if ltm_m else 'mes'}")
             i0, i1 = xs_t.index(p0), xs_t.index(p1)
-            gj = g.iloc[i0:i1 + 1].copy()
-            mes0, mes1 = gj.mes.iloc[0], gj.mes.iloc[-1]
-            aa = modo_c.startswith("a/a")
-            if not aa:
-                gj["cresc"] = gj.ltm / gj.ltm.iloc[0] - 1
+            meses_j = niv_tot.index[i0:i1 + 1]
+            mes0, mes1 = meses_j[0], meses_j[-1]
+            base_s = f"{mes0:%Y-%m-%d}"
+            res, partes = cresc_pracas(pm, modo_k, mesmas, mes0 if modo_k == "ltm_bz" else None)
+            gj = res.reindex(meses_j)
             anos_t = max((mes1 - mes0).days / 365.25, 1e-9)
+            k_m = 1 if modo_k == "mes_mm" else 12
+            C = cresc_por_spe(modo_k, mesmas, REF_ATE, base_s if modo_k == "ltm_bz" else None)
+            if ltm_m:                                           # acumulado p0 → p1 (LTM contra LTM)
+                acum_esta = cresc_pracas(pm, "ltm_bz", mesmas, mes0)[0].cresc.get(mes1, np.nan)
+                Cbz = cresc_por_spe("ltm_bz", mesmas, REF_ATE, base_s)
+                acum_pares = Cbz.loc[mes1] if mes1 in Cbz.index else pd.Series(dtype=float)
             resumo_t = []
-            if i1 > i0 and gj.ltm.iloc[0] > 0:
-                r_ = gj.ltm.iloc[-1] / gj.ltm.iloc[0]
-                resumo_t.append({"Série": "Esta SPE", "SPEs": 1, "Acumulado": r_ - 1, "Ao ano (CAGR)": r_ ** (1 / anos_t) - 1})
-            fig = go.Figure([go.Scatter(x=gj.mes, y=gj.cresc, mode="lines", name=f"{info['nome']} (veíc. eq. LTM)",
-                                        line=dict(width=3.5, color="#1f77b4"))])
+
+            def linha_res(nome_, n_, serie=None, acum=None):
+                if ltm_m:
+                    if acum is None or pd.isna(acum) or i1 <= i0:
+                        return
+                    resumo_t.append({"Série": nome_, "SPEs": n_, "Acumulado": acum,
+                                     "Ao ano (CAGR)": (1 + acum) ** (1 / anos_t) - 1 if acum > -1 else np.nan})
+                else:
+                    s_ = serie.dropna() if serie is not None else pd.Series(dtype=float)
+                    if len(s_):
+                        resumo_t.append({"Série": nome_, "SPEs": n_, f"Em {p1}": serie.iloc[-1],
+                                         "Média no prazo": s_.mean()})
+
+            nome_esta = f"{info['nome']} (veíc. eq. {'LTM' if ltm_m else 'mensal'}" + (", mesmas praças)" if mesmas else ")")
+            cd_ = np.stack([gj.n_comp.fillna(0), gj.n_fora.fillna(0)], axis=-1)
+            fig = go.Figure([go.Scatter(x=meses_j, y=gj.cresc, mode="lines" if ltm_m else "lines+markers",
+                                        name=nome_esta, line=dict(width=3.5, color="#1f77b4"), customdata=cd_,
+                                        hovertemplate="%{y:.1%} · %{customdata[0]:.0f} praças comparadas"
+                                                      + (" · %{customdata[1]:.0f} fora (sem dado nas duas pontas)" if mesmas else "")
+                                                      + "<extra></extra>")])
+            linha_res("Esta SPE" + (" (mesmas praças)" if mesmas else ""), 1, gj.cresc, acum_esta if ltm_m else None)
 
             def serie_pares(ids_):
-                """Crescimento de cada SPE do conjunto no recorte (mesma medida da SPE) e o acumulado p0 → p1."""
-                Lw = L.reindex(gj.mes)[ids_]
-                if aa:
-                    cr = (L / L.shift(12) - 1).reindex(gj.mes)[ids_]
-                else:
-                    b_ = Lw.iloc[0].where(Lw.iloc[0] > 0)
-                    cr = Lw / b_ - 1
-                ac = (Lw.iloc[-1] / Lw.iloc[0].where(Lw.iloc[0] > 0) - 1).dropna()
-                return cr, ac
+                """Crescimento de cada SPE do conjunto no recorte (mesma medida e mesmo critério de praças)."""
+                cr = C.reindex(index=meses_j, columns=ids_) if len(C) else pd.DataFrame(index=meses_j, columns=ids_)
+                ac = acum_pares.reindex(ids_).dropna() if ltm_m else pd.Series(dtype=float)
+                return cr.astype(float), ac
 
             def add_med(nome_, ids_, cor, traco):
                 cr, ac = serie_pares(ids_)
                 n_ = cr.notna().sum(axis=1)
                 y_ = cr.median(axis=1).where(n_ > 0)
                 if y_.notna().any():
-                    fig.add_trace(go.Scatter(x=gj.mes, y=y_, mode="lines", name=nome_, line=dict(color=cor, dash=traco, width=2.5),
+                    fig.add_trace(go.Scatter(x=meses_j, y=y_, mode="lines", name=nome_, line=dict(color=cor, dash=traco, width=2.5),
                                              customdata=n_, hovertemplate="%{y:.1%} · mediana de %{customdata} SPEs"))
-                if len(ac) and i1 > i0:
-                    med_ = ac.median()
-                    resumo_t.append({"Série": nome_, "SPEs": len(ac), "Acumulado": med_,
-                                     "Ao ano (CAGR)": (1 + med_) ** (1 / anos_t) - 1 if med_ > -1 else np.nan})
+                if ltm_m:
+                    if len(ac):
+                        linha_res(nome_, len(ac), acum=ac.median())
+                else:
+                    linha_res(nome_, int(n_.iloc[-1]) if len(n_) else 0, y_)
 
             cores_med = ["#ff7f0e", "#17becf", "#7f7f7f"]
             for (k_, ids_), cor_ in zip(op_med.items(), cores_med):
@@ -1493,88 +1569,112 @@ with aba_op:
                 else:
                     cr, ac = serie_pares(cesta)
                     for j_, i_ in enumerate(cesta):
-                        fig.add_trace(go.Scatter(x=gj.mes, y=cr[i_], mode="lines", name=nomes.get(i_, i_),
+                        fig.add_trace(go.Scatter(x=meses_j, y=cr[i_], mode="lines", name=nomes.get(i_, i_),
                                                  line=dict(width=1.6, color=PALETA[(j_ + 3) % len(PALETA)])))
-                        if i_ in ac.index and i1 > i0:
-                            resumo_t.append({"Série": nomes.get(i_, i_), "SPEs": 1, "Acumulado": ac[i_],
-                                             "Ao ano (CAGR)": (1 + ac[i_]) ** (1 / anos_t) - 1 if ac[i_] > -1 else np.nan})
-            if cmp_pib:
+                        linha_res(nomes.get(i_, i_), 1, cr[i_], ac.get(i_, np.nan) if ltm_m else None)
+            if cmp_pib and modo_k != "mes_mm":
                 pv = pd.read_csv(pasta_m / "pib_volume_trimestral.csv") if (pasta_m / "pib_volume_trimestral.csv").exists() else pd.DataFrame()
                 if len(pv):
                     pv["data"] = [pd.Timestamp(a, 3 * q, 1) for a, q in zip(pv.ano, pv.tri)]
-                    pv["acum4"] = pv.indice_volume.rolling(4).sum()
-                    pv = pv.dropna(subset=["acum4"])
-                    pv["cresc"] = pv.acum4.pct_change(4)
+                    if ltm_m:
+                        pv["acum4"] = pv.indice_volume.rolling(4).sum()
+                        pv = pv.dropna(subset=["acum4"])
+                        pv["cresc"] = pv.acum4.pct_change(4)
+                    else:                                      # trimestre contra o mesmo trimestre do ano anterior
+                        pv["acum4"] = pv.indice_volume
+                        pv["cresc"] = pv.indice_volume.pct_change(4)
                     pv = pv[(pv.data >= mes0 - pd.DateOffset(months=2)) & (pv.data <= mes1)].copy()
                     if len(pv):
                         if not aa:
                             pv["cresc"] = pv.acum4 / pv.acum4.iloc[0] - 1
-                        fig.add_trace(go.Scatter(x=pv.data, y=pv.cresc, mode="lines+markers", name="PIB real (4 tri acum.)",
+                        fig.add_trace(go.Scatter(x=pv.data, y=pv.cresc, mode="lines+markers",
+                                                 name="PIB real (4 tri acum.)" if ltm_m else "PIB real (tri vs tri do ano anterior)",
                                                  line=dict(color="#2CA02C", dash="dot", width=2.5)))
-                        if len(pv) > 1 and pv.acum4.iloc[0] > 0:
+                        if ltm_m and len(pv) > 1 and pv.acum4.iloc[0] > 0:
                             r_ = pv.acum4.iloc[-1] / pv.acum4.iloc[0]
                             anos_p = max((pv.data.iloc[-1] - pv.data.iloc[0]).days / 365.25, 1e-9)
                             resumo_t.append({"Série": f"PIB real ({pv.data.iloc[0]:%m/%Y} → {pv.data.iloc[-1]:%m/%Y})", "SPEs": np.nan,
                                              "Acumulado": r_ - 1, "Ao ano (CAGR)": r_ ** (1 / anos_p) - 1})
+                        elif not ltm_m:
+                            resumo_t.append({"Série": f"PIB real (último tri: {pv.data.iloc[-1]:%m/%Y})", "SPEs": np.nan,
+                                             f"Em {p1}": pv.cresc.iloc[-1], "Média no prazo": pv.cresc.mean()})
             fig.add_hline(y=0, line_dash="dot", line_color="gray")
+            tit_med = {"ltm_aa": "a/a, 12 meses acumulados", "ltm_bz": "acumulado desde o início do prazo",
+                       "mes_aa": "mensal, mês vs mesmo mês do ano anterior", "mes_mm": "mensal, mês vs mês anterior"}[modo_k]
             c_t1, c_t2 = st.columns([1.1, 2.4])
-            c_t2.plotly_chart(layout(fig, f"Crescimento do tráfego {p0} → {p1} — " + ("a/a, 12 meses acumulados" if aa
-                                                                                   else "acumulado desde o início do prazo"),
-                                     h=420, pct=True), width="stretch")
+            c_t2.plotly_chart(layout(fig, f"Crescimento do tráfego {p0} → {p1} — {tit_med}"
+                                     + (" — mesmas praças" if mesmas else ""), h=420, pct=True), width="stretch")
             if resumo_t:
-                c_t1.markdown(f"**{p0} → {p1}** ({anos_t:.1f} anos)")
+                c_t1.markdown(f"**{p0} → {p1}** ({anos_t:.1f} anos)" + (" · mesmas praças" if mesmas else ""))
+                cols_r = (["Acumulado", "Ao ano (CAGR)"] if ltm_m else [f"Em {p1}", "Média no prazo"])
                 c_t1.dataframe(pd.DataFrame(resumo_t), hide_index=True, width="stretch",
                                column_config={"Série": st.column_config.TextColumn(width="large"),
                                               "SPEs": st.column_config.NumberColumn(format="%d"),
-                                              "Acumulado": st.column_config.NumberColumn(format="percent"),
-                                              "Ao ano (CAGR)": st.column_config.NumberColumn(format="percent")})
-            st.caption("Escolha início e fim na barra 'Prazo analisado'. Tráfego em 12 meses acumulados (neutraliza a "
-                       "sazonalidade); mês sem dado publicado derruba as somas de 12 meses que o contêm. Medianas (cálculo "
-                       "próprio): a cada mês, mediana do crescimento das SPEs do conjunto que têm 12 meses completos (a/a) ou "
-                       "dado no início do prazo (base zero), sem contar esta SPE; o número de SPEs aparece ao passar o mouse e "
-                       "muda ao longo do tempo (contratos que entram e saem da base). Na tabela, 'mediana dos acumulados' = "
-                       "mediana do crescimento p0 → p1 das SPEs com dado nas duas pontas. PIB real: IBGE (SIDRA 1620, índice "
-                       "de volume), soma de 4 trimestres. Entrada de praças novas infla o crescimento — use 'Decompor por praça'.")
+                                              **{c_: st.column_config.NumberColumn(format="percent") for c_ in cols_r}})
+                if not ltm_m:
+                    c_t1.caption(f"'Em {p1}' = crescimento do último mês do prazo; 'Média no prazo' = média simples dos "
+                                 "crescimentos mensais do recorte (medianas: média da linha da mediana).")
+            st.caption("Escolha início e fim na barra 'Prazo analisado'. LTM = 12 meses acumulados (neutraliza a "
+                       "sazonalidade); mês sem dado publicado derruba as somas de 12 meses que o contêm. Mensal a/a compara "
+                       "cada mês com o mesmo mês do ano anterior; m/m, com o mês anterior (tem sazonalidade). "
+                       "'Apenas mesmas praças' (cálculo próprio): em cada comparação, só entram as praças com tráfego nas "
+                       "duas pontas (no LTM, os 12 meses completos nas duas janelas); praça que entrou, saiu ou foi "
+                       "renomeada fica fora — o número de praças comparadas e de praças fora aparece ao passar o mouse. "
+                       "Medianas (cálculo próprio, mesma medida e mesmo critério de praças): a cada mês, mediana das SPEs do "
+                       "conjunto com dado nas duas pontas, sem contar esta SPE; o número de SPEs muda ao longo do tempo. "
+                       "PIB real: IBGE (SIDRA 1620, índice de volume).")
 
             # decomposição do crescimento por praça
             if decomp and n_pracas >= 2:
-                lpj = lp.reindex(gj.mes)
-                if aa:
-                    lpa = lp.shift(12).reindex(gj.mes)
-                    contrib = (lpj - lpa.fillna(0)).div(lpa.sum(axis=1, min_count=1), axis=0)
-                else:
-                    contrib = (lpj - lpj.iloc[0]).div(lpj.iloc[0].sum())
+                contrib = (partes["cur"] - partes["bas"]).where(partes["mask"]).div(partes["den"], axis=0).reindex(meses_j)
                 contrib = contrib.loc[:, contrib.abs().sum() > 0]
                 if contrib.empty:
                     st.info("Sem variação por praça no prazo escolhido.")
                 else:
                     cg = agrupar_pracas(contrib, contrib.abs().mean(), 8)
                     fig = go.Figure([go.Bar(x=cg.index, y=cg[c_], name=str(c_), hovertemplate="%{y:+.1%}") for c_ in cg.columns])
-                    fig.add_trace(go.Scatter(x=gj.mes, y=gj.cresc.values, name="Crescimento total", mode="lines",
+                    fig.add_trace(go.Scatter(x=meses_j, y=gj.cresc.values, name="Crescimento total", mode="lines",
                                              line=dict(color="black", width=2.5)))
                     fig.update_layout(barmode="relative", bargap=0.1)
                     fig.add_hline(y=0, line_dash="dot", line_color="gray")
                     d1, d2 = st.columns([2.4, 1.1])
-                    d1.plotly_chart(layout(fig, "Contribuição de cada praça ao crescimento — " + (
-                        "a/a (pontos sobre o LTM de 12 meses antes)" if aa else "acumulado desde o início do prazo"),
-                                           h=420, pct=True), width="stretch")
-                    b0, b1 = lpj.iloc[0], lpj.iloc[-1]
-                    tb = pd.DataFrame({"Praça": lpj.columns, f"LTM {p0}": b0.values, f"LTM {p1}": b1.values})
+                    d1.plotly_chart(layout(fig, "Contribuição de cada praça ao crescimento — " + tit_med
+                                           + (" — mesmas praças" if mesmas else ""), h=420, pct=True), width="stretch")
+                    # tabela: LTM → LTM p0 vs LTM p1; mensal → p1 vs mês de comparação
+                    if ltm_m:
+                        pt = cresc_pracas(pm, "ltm_bz", mesmas, mes0)[1]
+                        r0, r1 = f"LTM {p0}", f"LTM {p1}"
+                        tit_tb = f"**{p0} → {p1}, por praça (LTM)**"
+                    else:
+                        pt = partes
+                        mb_ = mes1 - pd.DateOffset(months=k_m)
+                        r0, r1 = f"{mb_:%m/%Y}", f"{p1}"
+                        tit_tb = f"**{r0} → {r1}, por praça (mês)**"
+                    b0 = pt["bas"].loc[mes1].fillna(0)
+                    b1 = pt["cur"].loc[mes1].fillna(0)
+                    mk = pt["mask"].loc[mes1]
+                    den_ = b0[mk].sum()
+                    tb = pd.DataFrame({"Praça": b0.index, r0: b0.values, r1: b1.values})
                     tb["Variação"] = np.where(b0.values > 0, b1.values / np.where(b0.values > 0, b0.values, 1) - 1, np.nan)
-                    tb["Contribuição (p.p. do total)"] = (b1.values - b0.values) / b0.sum() if b0.sum() > 0 else np.nan
-                    tb["Situação"] = np.where(b0.values <= 0, "nova no prazo", np.where(b1.values <= 0, "saiu no prazo", ""))
-                    tb = tb[(tb[f"LTM {p0}"] > 0) | (tb[f"LTM {p1}"] > 0)]
-                    tb = tb.reindex(tb["Contribuição (p.p. do total)"].abs().sort_values(ascending=False).index)
-                    d2.markdown(f"**{p0} → {p1}, por praça**")
+                    tb["Contribuição (p.p. do total)"] = np.where(mk.values, (b1.values - b0.values) / den_ if den_ > 0 else np.nan, np.nan)
+                    sit = np.where(b0.values <= 0, "nova", np.where(b1.values <= 0, "saiu", ""))
+                    if mesmas:
+                        sit = np.array([s_ if m_ else "fora da comparação" + (f" ({s_})" if s_ else (" (sem 12 meses completos)" if ltm_m else ""))
+                                        for s_, m_ in zip(sit, mk.values)])
+                    tb["Situação"] = sit
+                    tb = tb[(tb[r0] > 0) | (tb[r1] > 0)]
+                    tb = tb.reindex(tb["Contribuição (p.p. do total)"].abs().fillna(-1).sort_values(ascending=False).index)
+                    d2.markdown(tit_tb)
                     d2.dataframe(tb, hide_index=True, width="stretch", height=380,
-                                 column_config={f"LTM {p0}": st.column_config.NumberColumn(format="localized"),
-                                                f"LTM {p1}": st.column_config.NumberColumn(format="localized"),
+                                 column_config={r0: st.column_config.NumberColumn(format="localized"),
+                                                r1: st.column_config.NumberColumn(format="localized"),
                                                 "Variação": st.column_config.NumberColumn(format="percent"),
                                                 "Contribuição (p.p. do total)": st.column_config.NumberColumn(format="percent")})
-                    st.caption("Contribuição (cálculo próprio) = variação do LTM da praça ÷ LTM total da SPE na base (12 meses "
-                               "antes no a/a; início do prazo na base zero). A soma das barras dá o crescimento total (linha "
-                               "preta). Praça nova entra com contribuição igual a todo o seu volume; se for só renomeação, a "
-                               "praça com o nome antigo aparece com contribuição negativa equivalente.")
+                    st.caption("Contribuição (cálculo próprio) = variação da praça ÷ tráfego total da base comparável "
+                               "(12 meses antes no a/a, mês anterior no m/m, início do prazo na base zero). A soma das barras "
+                               "dá o crescimento total (linha preta). Sem 'mesmas praças', praça nova entra com contribuição "
+                               "igual a todo o seu volume (e, se for só renomeação, a praça com o nome antigo aparece com "
+                               "contribuição negativa equivalente); com 'mesmas praças', as duas ficam fora.")
 
         pp = t[t.mes > ult - pd.DateOffset(months=12)].groupby("praca", as_index=False)[["veic_eq", "veic_total", "veic_pesado"]].sum()
         pp["pct_pesados"] = pp.veic_pesado / pp.veic_total
