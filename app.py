@@ -364,11 +364,12 @@ def cresc_pracas(pm: pd.DataFrame, modo: str, mesmas: bool, mes_base=None) -> tu
     modo: ltm_aa / ltm_bz (base = `mes_base`) / mes_aa / mes_mm. Com `mesmas`, só entram as praças com tráfego nas duas
     pontas da comparação (no LTM: os 12 meses completos com tráfego nas duas janelas), de modo que praça nova, desativada
     ou renomeada não infla nem derruba o crescimento. Devolve (mês: nivel, cresc, n_comp, n_fora) e as partes por praça."""
+    cheio = (pm > 0) & (pm.shift(1) > 0)       # mês com tráfego e não o 1º da praça (início costuma ser mês parcial)
     if modo.startswith("ltm"):
         cur = pm.rolling(12, min_periods=12).sum()
-        act = (pm > 0).astype(float).rolling(12, min_periods=12).sum().eq(12)
+        act = cheio.astype(float).rolling(12, min_periods=12).sum().eq(12)
     else:
-        cur, act = pm, pm > 0
+        cur, act = pm, cheio
     if modo == "ltm_bz":
         mb = pd.Timestamp(mes_base) if mes_base is not None else None
         if mb is None or mb not in cur.index:
@@ -399,6 +400,25 @@ def cresc_por_spe(modo: str, mesmas: bool, ate: str | None = None, mes_base: str
         t = t[t.mes <= pd.Timestamp(ate)]
     out = {i: cresc_pracas(pracas_mensal(ti), modo, mesmas, mes_base)[0].cresc for i, ti in t.groupby("id_concessao")}
     return pd.DataFrame(out).sort_index() if out else pd.DataFrame()
+
+
+def eixo_mensal(fig) -> None:
+    """Eixo x de datas mensais: rótulos mm/aaaa, um rótulo por mês/trimestre/semestre/ano conforme o prazo, e corte
+    do trecho inicial sem nenhum dado (ex.: primeiros 12 meses de uma comparação a/a)."""
+    xs = []
+    for tr in fig.data:
+        if tr.x is None or tr.y is None:
+            continue
+        for x_, y_ in zip(tr.x, tr.y):
+            if y_ is not None and not (isinstance(y_, float) and np.isnan(y_)):
+                xs.append(pd.Timestamp(x_))
+    if not xs:
+        return
+    x0, x1 = min(xs), max(xs)
+    n = (x1.year - x0.year) * 12 + x1.month - x0.month + 1
+    dt = "M1" if n <= 15 else "M3" if n <= 40 else "M6" if n <= 84 else "M12"
+    fig.update_xaxes(type="date", tickformat="%m/%Y", hoverformat="%m/%Y", dtick=dt, tick0=f"{x0.year}-01-01",
+                     range=[x0 - pd.Timedelta(days=20), x1 + pd.Timedelta(days=20)])
 
 
 def nz(s):
@@ -1599,6 +1619,7 @@ with aba_op:
                             resumo_t.append({"Série": f"PIB real (último tri: {pv.data.iloc[-1]:%m/%Y})", "SPEs": np.nan,
                                              f"Em {p1}": pv.cresc.iloc[-1], "Média no prazo": pv.cresc.mean()})
             fig.add_hline(y=0, line_dash="dot", line_color="gray")
+            eixo_mensal(fig)
             tit_med = {"ltm_aa": "a/a, 12 meses acumulados", "ltm_bz": "acumulado desde o início do prazo",
                        "mes_aa": "mensal, mês vs mesmo mês do ano anterior", "mes_mm": "mensal, mês vs mês anterior"}[modo_k]
             c_t1, c_t2 = st.columns([1.1, 2.4])
@@ -1608,7 +1629,7 @@ with aba_op:
                 c_t1.markdown(f"**{p0} → {p1}** ({anos_t:.1f} anos)" + (" · mesmas praças" if mesmas else ""))
                 cols_r = (["Acumulado", "Ao ano (CAGR)"] if ltm_m else [f"Em {p1}", "Média no prazo"])
                 c_t1.dataframe(pd.DataFrame(resumo_t), hide_index=True, width="stretch",
-                               column_config={"Série": st.column_config.TextColumn(width="large"),
+                               column_config={"Série": st.column_config.TextColumn(width="medium"),
                                               "SPEs": st.column_config.NumberColumn(format="%d"),
                                               **{c_: st.column_config.NumberColumn(format="percent") for c_ in cols_r}})
                 if not ltm_m:
@@ -1619,7 +1640,7 @@ with aba_op:
                        "cada mês com o mesmo mês do ano anterior; m/m, com o mês anterior (tem sazonalidade). "
                        "'Apenas mesmas praças' (cálculo próprio): em cada comparação, só entram as praças com tráfego nas "
                        "duas pontas (no LTM, os 12 meses completos nas duas janelas); praça que entrou, saiu ou foi "
-                       "renomeada fica fora — o número de praças comparadas e de praças fora aparece ao passar o mouse. "
+                       "renomeada fica fora, e o 1º mês de cada praça também (costuma ser mês parcial, ex.: início da concessão) — o número de praças comparadas e de praças fora aparece ao passar o mouse. "
                        "Medianas (cálculo próprio, mesma medida e mesmo critério de praças): a cada mês, mediana das SPEs do "
                        "conjunto com dado nas duas pontas, sem contar esta SPE; o número de SPEs muda ao longo do tempo. "
                        "PIB real: IBGE (SIDRA 1620, índice de volume).")
@@ -1637,6 +1658,7 @@ with aba_op:
                                              line=dict(color="black", width=2.5)))
                     fig.update_layout(barmode="relative", bargap=0.1)
                     fig.add_hline(y=0, line_dash="dot", line_color="gray")
+                    eixo_mensal(fig)
                     d1, d2 = st.columns([2.4, 1.1])
                     d1.plotly_chart(layout(fig, "Contribuição de cada praça ao crescimento — " + tit_med
                                            + (" — mesmas praças" if mesmas else ""), h=420, pct=True), width="stretch")
