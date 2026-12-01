@@ -359,12 +359,27 @@ MODOS_CRESC = {
 }
 
 
-def cresc_pracas(pm: pd.DataFrame, modo: str, mesmas: bool, mes_base=None) -> tuple[pd.DataFrame, dict]:
+def serie_aberta(ti: pd.DataFrame, t_all: pd.DataFrame) -> bool:
+    """A série da SPE vai até o último mês publicado pela fonte (ANTT/ARTESP)? Se parou antes, o contrato acabou (ou
+    a SPE deixou de publicar) e o último mês costuma ser parcial."""
+    if ti.empty:
+        return True
+    f_ = ti.fonte.iloc[0]
+    return ti.mes.max() >= t_all.loc[t_all.fonte == f_, "mes"].max()
+
+
+def cresc_pracas(pm: pd.DataFrame, modo: str, mesmas: bool, mes_base=None,
+                 aberta: bool = True) -> tuple[pd.DataFrame, dict]:
     """Crescimento do tráfego de uma SPE a partir da matriz praça x mês (`pracas_mensal`).
     modo: ltm_aa / ltm_bz (base = `mes_base`) / mes_aa / mes_mm. Com `mesmas`, só entram as praças com tráfego nas duas
     pontas da comparação (no LTM: os 12 meses completos com tráfego nas duas janelas), de modo que praça nova, desativada
-    ou renomeada não infla nem derruba o crescimento. Devolve (mês: nivel, cresc, n_comp, n_fora) e as partes por praça."""
-    cheio = (pm > 0) & (pm.shift(1) > 0)       # mês com tráfego e não o 1º da praça (início costuma ser mês parcial)
+    ou renomeada não infla nem derruba o crescimento; o 1º e o último mês de cada praça (entrada e saída, quase sempre
+    meses parciais) também ficam fora. `aberta` = a série da SPE continua no último mês publicado pela fonte (aí o
+    último mês da série não conta como saída). Devolve (mês: nivel, cresc, n_comp, n_fora) e as partes por praça."""
+    prox = pm.shift(-1) > 0
+    if aberta and len(pm):
+        prox.iloc[-1] = True                    # último mês publicado: ainda não dá para saber se a praça saiu
+    cheio = (pm > 0) & (pm.shift(1) > 0) & prox   # nem 1º nem último mês da praça (entrada/saída costumam ser parciais)
     if modo.startswith("ltm"):
         cur = pm.rolling(12, min_periods=12).sum()
         act = cheio.astype(float).rolling(12, min_periods=12).sum().eq(12)
@@ -398,7 +413,8 @@ def cresc_por_spe(modo: str, mesmas: bool, ate: str | None = None, mes_base: str
     t = trafego_mensal()
     if ate:
         t = t[t.mes <= pd.Timestamp(ate)]
-    out = {i: cresc_pracas(pracas_mensal(ti), modo, mesmas, mes_base)[0].cresc for i, ti in t.groupby("id_concessao")}
+    out = {i: cresc_pracas(pracas_mensal(ti), modo, mesmas, mes_base, serie_aberta(ti, t))[0].cresc
+           for i, ti in t.groupby("id_concessao")}
     return pd.DataFrame(out).sort_index() if out else pd.DataFrame()
 
 
@@ -938,10 +954,15 @@ ROT = {"veic_eq": "Veículos equivalentes", "receita_aj": "Receita líquida ajus
        "pmr_dias": "PMR (dias)", "pmp_dias": "PMP (dias)", "ciclo_financeiro_dias": "Ciclo financeiro (dias)",
        "pct_divida_cp": "% da dívida no curto prazo", "fco_comp_pos_arrend": "FCO comparável pós-arrendamento (R$ mm)",
        "conversao_fco": "Conversão: FCO comp. pós-arrend. ÷ EBITDA aj. pós-arrend.", "veic_eq_ltm": "Veíc. eq. LTM", "cresc_ltm": "Crescimento LTM",
-       "cresc_ltm_mesmas_pracas": "Crescimento LTM (mesmas praças)", "cagr_3a": "CAGR 3 anos", "pct_pesados": "% pesados",
+       "cresc_ltm_mesmas_pracas": "Crescimento LTM (mesmas praças)",
+       "cresc_mes_aa_mp": "Crescimento mensal a/a (mesmas praças)", "cresc_mes_mm_mp": "Crescimento mensal m/m (mesmas praças)",
+       "cagr_3a": "CAGR 3 anos", "pct_pesados": "% pesados",
        "vdm_eq_por_km": "VDM eq. por km", "pior_queda_anual": "Pior queda anual", "pracas_novas_ltm": "Praças novas LTM",
        "pct_prazo_restante": "% do prazo contratual a transcorrer", "anos_restantes": "Anos de contrato a transcorrer"}
+CRESC_MP = {"cresc_mes_aa_mp": "mes_aa", "cresc_mes_mm_mp": "mes_mm"}   # crescimento mensal por mesmas praças
+CRESC_H = {"cresc_ltm", "cagr_3a", *CRESC_MP}                              # séries de crescimento (sem base 100; linha no zero)
 PCT = {"margem_ebitda_aj", "custo_implicito", "pct_divida_cp", "cresc_ltm", "cresc_ltm_mesmas_pracas", "cagr_3a",
+       "cresc_mes_aa_mp", "cresc_mes_mm_mp",
        "pct_pesados", "pior_queda_anual", "margem_ebitda_aj_pos_arrend", "conversao_fco",
        "pct_prazo_restante"}
 
@@ -1514,8 +1535,9 @@ with aba_op:
         cesta_modo = c3.radio("Mostrar a cesta como", ["Mediana da cesta", "Cada SPE"], horizontal=True,
                               key="op_cesta_modo", disabled=not cesta)
 
-        niv_tot = cresc_pracas(pm, modo_k, mesmas, pm.index[0])[0].nivel.dropna()
-        teste = cresc_pracas(pm, modo_k, mesmas, niv_tot.index[0] if len(niv_tot) else None)[0]
+        ab_ = serie_aberta(t, traf)
+        niv_tot = cresc_pracas(pm, modo_k, mesmas, pm.index[0], ab_)[0].nivel.dropna()
+        teste = cresc_pracas(pm, modo_k, mesmas, niv_tot.index[0] if len(niv_tot) else None, ab_)[0]
         if len(niv_tot) < 2 or (aa and teste.cresc.notna().sum() == 0):
             st.info("Tráfego publicado insuficiente para esta medida (" + (
                 "precisa de 13 meses para o LTM" if ltm_m else "precisa de 2 meses no m/m e 13 no a/a")
@@ -1528,13 +1550,13 @@ with aba_op:
             meses_j = niv_tot.index[i0:i1 + 1]
             mes0, mes1 = meses_j[0], meses_j[-1]
             base_s = f"{mes0:%Y-%m-%d}"
-            res, partes = cresc_pracas(pm, modo_k, mesmas, mes0 if modo_k == "ltm_bz" else None)
+            res, partes = cresc_pracas(pm, modo_k, mesmas, mes0 if modo_k == "ltm_bz" else None, ab_)
             gj = res.reindex(meses_j)
             anos_t = max((mes1 - mes0).days / 365.25, 1e-9)
             k_m = 1 if modo_k == "mes_mm" else 12
             C = cresc_por_spe(modo_k, mesmas, REF_ATE, base_s if modo_k == "ltm_bz" else None)
             if ltm_m:                                           # acumulado p0 → p1 (LTM contra LTM)
-                acum_esta = cresc_pracas(pm, "ltm_bz", mesmas, mes0)[0].cresc.get(mes1, np.nan)
+                acum_esta = cresc_pracas(pm, "ltm_bz", mesmas, mes0, ab_)[0].cresc.get(mes1, np.nan)
                 Cbz = cresc_por_spe("ltm_bz", mesmas, REF_ATE, base_s)
                 acum_pares = Cbz.loc[mes1] if mes1 in Cbz.index else pd.Series(dtype=float)
             resumo_t = []
@@ -1640,7 +1662,7 @@ with aba_op:
                        "cada mês com o mesmo mês do ano anterior; m/m, com o mês anterior (tem sazonalidade). "
                        "'Apenas mesmas praças' (cálculo próprio): em cada comparação, só entram as praças com tráfego nas "
                        "duas pontas (no LTM, os 12 meses completos nas duas janelas); praça que entrou, saiu ou foi "
-                       "renomeada fica fora, e o 1º mês de cada praça também (costuma ser mês parcial, ex.: início da concessão) — o número de praças comparadas e de praças fora aparece ao passar o mouse. "
+                       "renomeada fica fora, e o 1º e o último mês de cada praça também (costumam ser parciais: início e fim de contrato, praça transferida) — o número de praças comparadas e de praças fora aparece ao passar o mouse. "
                        "Medianas (cálculo próprio, mesma medida e mesmo critério de praças): a cada mês, mediana das SPEs do "
                        "conjunto com dado nas duas pontas, sem contar esta SPE; o número de SPEs muda ao longo do tempo. "
                        "PIB real: IBGE (SIDRA 1620, índice de volume).")
@@ -1664,7 +1686,7 @@ with aba_op:
                                            + (" — mesmas praças" if mesmas else ""), h=420, pct=True), width="stretch")
                     # tabela: LTM → LTM p0 vs LTM p1; mensal → p1 vs mês de comparação
                     if ltm_m:
-                        pt = cresc_pracas(pm, "ltm_bz", mesmas, mes0)[1]
+                        pt = cresc_pracas(pm, "ltm_bz", mesmas, mes0, ab_)[1]
                         r0, r1 = f"LTM {p0}", f"LTM {p1}"
                         tit_tb = f"**{p0} → {p1}, por praça (LTM)**"
                     else:
@@ -2243,13 +2265,21 @@ with aba_op:
 with aba_comp:
     st.markdown(f"Métricas de tráfego calculadas sobre ANTT/ARTESP (LTM = 12 meses até {REF:%m/%Y}, mês de referência "
                 "da barra lateral, ou até o último mês com dado da SPE, se anterior) e "
-                "financeiras sobre a CVM (último período escolhido). Cálculo próprio.")
+                "financeiras sobre a CVM (último período escolhido). Crescimento mensal a/a e m/m (mesmas praças): último "
+                "mês com dado da SPE até o mês de referência, só praças com tráfego nos dois meses comparados e sem o 1º e o "
+                "último mês de cada praça (costumam ser parciais). No mês mais recente ainda não dá para saber se uma "
+                "praça saiu: queda brusca ali pode ser transferência de praças em curso. Cálculo próprio.")
     per_c = st.radio("Financeiro", ["Último LTM", "Último exercício"], horizontal=True, key="cmp_per")
     num_t = ["veic_eq_ltm", "cresc_ltm", "cresc_ltm_mesmas_pracas", "pracas_novas_ltm", "cagr_3a", "pct_pesados",
              "vdm_eq_por_km", "pior_queda_anual"]
     ATR = ["id", "nome", "grupo", "regiao_nome", "uf_principal", "agencia"]
     # universo completo (base das medianas); `comp` = SPEs do filtro da barra lateral
     base_all = met[ATR + ["ultimo_mes"] + num_t].copy()
+    ser_mp = {k_: cresc_por_spe(md_, True, REF_ATE) for k_, md_ in CRESC_MP.items()}
+    for k_, C_ in ser_mp.items():   # valor do último mês com dado de cada SPE
+        base_all[k_] = [C_.at[u_, i_] if (len(C_) and i_ in C_.columns and pd.notna(u_) and u_ in C_.index) else np.nan
+                        for i_, u_ in zip(base_all.id, base_all.ultimo_mes)]
+    num_t = num_t[:3] + list(CRESC_MP) + num_t[3:]
     num_f = ["receita_aj", "ebitda_aj", "margem_ebitda_aj", "ebitda_aj_pos_arrend", "capex", "capex_manut", "icsd",
              "icsd_sem_manut", "icsd_arr", "icsd_arr_sem_manut", "dl_ebitda_aj_ifrs16", "dl_ebitda_aj_pre_ifrs16", "divida_bruta", "divida_liquida",
              "custo_implicito", "tarifa_media", "capex_por_veq", "capex_manut_por_veq", "capex_por_km", "capex_manut_por_km",
@@ -2409,6 +2439,7 @@ with aba_comp:
                 ". Critério próprio: além de 3 intervalos interquartis dos quartis.")
         with st.expander("Tabela do gráfico"):
             st.dataframe(rk[["posição", "nome", "grupo", "regiao_nome", "uf_principal", "agencia", ind] +
+                            (["ultimo_mes"] if ind in CRESC_MP else []) +
                             (["periodo_fin"] if "periodo_fin" in rk else [])], hide_index=True, width="stretch")
             if len(meds_rk):
                 st.dataframe(meds_rk.rename(columns={"rotulo": "Mediana", "valor": ind})[["Mediana", ind]], hide_index=True,
@@ -2419,16 +2450,19 @@ with aba_comp:
     # ---------- evolução no tempo, horizonte selecionável
     st.subheader("Evolução no tempo")
     ser_t = series_trafego(REF_ATE)
-    num_h = [c_ for c_ in ["veic_eq_ltm", "cresc_ltm", "cagr_3a", "pct_pesados", "vdm_eq_por_km"] if c_ in ser_t or c_ == "vdm_eq_por_km"] + \
+    ser_t = {**ser_t, **ser_mp}
+    num_h = [c_ for c_ in ["veic_eq_ltm", "cresc_ltm", *CRESC_MP, "cagr_3a", "pct_pesados", "vdm_eq_por_km"]
+             if c_ in ser_t or c_ == "vdm_eq_por_km"] + \
             ([c_ for c_ in num_f if c_ in fin] if not fin.empty else [])
     h1, h2, h3 = st.columns([2, 1.3, 1.2])
     ind_h = h1.selectbox("Indicador", num_h, index=num_h.index(ind) if ind in num_h else 0, format_func=lambda k: ROT.get(k, k),
                          key="cmp_hist_ind", help="Começa no mesmo indicador do gráfico acima.")
     eh_traf = ind_h in num_t
-    h2.caption(("Tráfego: série mensal (12 meses acumulados)." if eh_traf else
+    h2.caption(("Tráfego: crescimento mês a mês, só mesmas praças." if ind_h in CRESC_MP else
+                "Tráfego: série mensal (12 meses acumulados)." if eh_traf else
                 f"Financeiro: {'LTM trimestral' if tp == 'ltm' else 'exercícios anuais'} (troque em 'Financeiro' no topo da aba)."))
     modo_h = h3.radio("Mostrar", ["Nível", "Base 100 no início"], horizontal=True, key="cmp_hist_modo",
-                      disabled=ind_h in PCT or ind_h in ("cresc_ltm", "cagr_3a"))
+                      disabled=ind_h in PCT or ind_h in CRESC_H)
     if eh_traf:
         w_ = (ser_t["veic_eq_ltm"] / 365).div(pd.to_numeric(cad.set_index("id").km_cadastro, errors="coerce"), axis=1) \
             if ind_h == "vdm_eq_por_km" else ser_t[ind_h]
@@ -2447,7 +2481,7 @@ with aba_comp:
                                   help="Padrão: últimos 10 anos. Arraste as pontas para ampliar até o início da série.")
         t0, t1 = datas[rot_d.index(d0)], datas[rot_d.index(d1)]
         lj = longo[(longo.data >= t0) & (longo.data <= t1)].copy()
-        base100 = modo_h.startswith("Base") and not (ind_h in PCT or ind_h in ("cresc_ltm", "cagr_3a"))
+        base100 = modo_h.startswith("Base") and not (ind_h in PCT or ind_h in CRESC_H)
         fig = go.Figure()
         ids_rk = list(rk.id) if len(rk) else []
         linhas_h = st.radio("SPEs no gráfico", ["Mesmas do gráfico acima", "Nenhuma (só medianas)"],
@@ -2486,9 +2520,9 @@ with aba_comp:
         if not fig.data:
             st.info("Nenhuma SPE com histórico e nenhuma mediana de referência escolhida — ajuste as seleções acima.")
         else:
-            if ind_h in PCT or ind_h in ("cresc_ltm", "cagr_3a"):
+            if ind_h in PCT or ind_h in CRESC_H:
                 fig.update_yaxes(tickformat=".0%")
-            if ind_h in ("cresc_ltm", "cagr_3a"):
+            if ind_h in CRESC_H:
                 fig.add_hline(y=0, line_dash="dot", line_color="gray")
             st.plotly_chart(layout(fig, f"{ROT.get(ind_h, ind_h)} — {d0} a {d1}" + (" (base 100 no início)" if base100 else ""),
                                    h=440), width="stretch")
