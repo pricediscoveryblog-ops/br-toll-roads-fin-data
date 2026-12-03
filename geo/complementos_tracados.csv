@@ -47,3 +47,12 @@ F-VARAU;snvaux;277APR4;PR;0;5.3;;Acesso BR-277 (ANTT Outros, km 0 a 5,3): segmen
 F-VCAMPO;derpr;PR-158;PR;200.8;206.34;;Contorno Peabiru (ANTT Outros, km 0 a 6,2): PR-158 km 200,8 a 206,34 no SRE do DER-PR (trechos 158S0100/0110PRC, coincidentes com o contorno 317C0240/0245 de Peabiru, 5,5 km) - atribuição por nome de local, cálculo próprio
 F-RACO;ignorar;BR-393;RJ;101.9;166.6;;ANTT km 101,9 a 166,6, mas no SNV o km 101,9 a 105,3 cai no trecho estadual junto à divisa RJ/MG de Pirapetinga (43 km a leste, fora do traçado da concessão)
 F-RACO;snv;BR-393;RJ;105.3;166.6;;Rodovia do Aço: BR-393 da divisa MG/RJ em Além Paraíba (km 105,3 do SNV) ao km 166,6 da ANTT (aproximação: o km 101,9 da ANTT não corresponde ao início do eixo no SNV, cálculo próprio)
+MS-W306;agesul;MS-306;MS;0;218.62;;Way 306 (AGEMS): MS-306 inteira no SRE/2024 da AGESUL, km 0 (divisa GO/MS, Mineiros) a 218,62 (entr. BR-158, Cassilândia). O trecho da BR-359 do contrato é coincidente com a MS-306 (km 2,5-18,1)
+MS-W112;agesul;MS-112;MS;0;200.86;;Way 112 (AGEMS): MS-112 inteira no SRE/2024 da AGESUL, entr. BR-158 (Três Lagoas) a entr. BR-158 (Cassilândia)
+MS-W112;snv;BR-158;MS;1.1;194.9;;Way 112 (AGEMS): BR-158 delegada, entr. MS-306 (Cassilândia) a entr. MS-444 (Selvíria) no SNV. Total do sistema 412,4 km (Portaria REIDI/MT)
+MS-W112;snv;BR-436;MS;0;18.1;;Way 112 (AGEMS): BR-436 delegada inteira, entr. BR-158 (Aparecida do Taboado) à divisa MS/SP
+MS-CEL;snv;BR-262;MS;0;328.2;;Rota da Celulose (briefing do Ministério dos Transportes, 20/03/2025): BR-262 da divisa SP/MS (ponte s/ Rio Paraná) à entr. BR-163(A) em Campo Grande, 328,2 km
+MS-CEL;snv;BR-267;MS;0;248.1;;Rota da Celulose: BR-267 da divisa SP/MS (ponte s/ Rio Paraná) à entr. BR-163(A) em Nova Alvorada do Sul, 248,1 km
+MS-CEL;agesul;MS-040;MS;0;226.33;;Rota da Celulose: MS-040 do anel rodoviário de Campo Grande à entr. MS-338(B), após o contorno de Santa Rita do Pardo (227,2 km no briefing)
+MS-CEL;agesul;MS-338;MS;286.11;346.27;;Rota da Celulose: MS-338 da entr. MS-040(B), após o contorno de Santa Rita do Pardo, à entr. MS-395 (59,1 km no briefing)
+MS-CEL;agesul;MS-395;MS;65.36;73.09;;Rota da Celulose: MS-395 da entr. BR-267 (Bataguassu) à entr. MS-338 (7,7 km no briefing)
