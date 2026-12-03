@@ -23,5 +23,9 @@ espelho público `lucaasmeiraf/snv-geojson`; `SNV_URL` troca a fonte). Lotes do 
 pelos km da ANTT sobre o SRE do DER-PR (WFS `der:sistema_rodoviario_lin_p31982` do GeoServer do Paraná, cópia de reserva
 em `geo/der_pr_trechos.geojson`); contornos/acessos/travessias pelos segmentos auxiliares do SNV. SP: KMZ por lote do dataset `malha-rodoviaria` da
 ARTESP. Contratos federais encerrados e BRs delegadas a MG: critérios em `geo/complementos_tracados.csv` (cálculo próprio).
-Ainda sem traçado: lotes estaduais de MG (MG-050, Sul de Minas, Vias do
-Café, Via Liberdade, Via Nascentes) e lotes antigos da ARTESP sem KMZ (TEBE, Triângulo do Sol, ViaOeste).
+MS (AGEMS): estaduais pelos km do SRE/2024 da AGESUL (ArcGIS Server do Governo de MS, `AGESUL/SRE_2024`) e BRs
+delegadas pelo SNV, trechos de cada contrato em `geo/complementos_tracados.csv` (base `agesul`); cópia de reserva em
+`geo/agesul_ms_trechos.geojson`. RS (AGERGS): camada `DAER/Rodovias_concedidas_no_RS` da IEDE-RS, que já atribui cada
+segmento à concessionária (SACYR = Rota de Santa Maria, CSG = Caminhos da Serra Gaúcha); cópia em
+`geo/daer_rs_concedidas.geojson`.
+Ainda sem traçado: lotes antigos da ARTESP sem KMZ (TEBE, Triângulo do Sol, ViaOeste).

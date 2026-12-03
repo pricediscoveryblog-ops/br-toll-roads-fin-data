@@ -1172,9 +1172,12 @@ with aba_mapa:
                    "Paraná/GeoDER); contornos, acessos e travessias pelos segmentos auxiliares do SNV (critério em "
                    "geo/complementos_tracados.csv). SP: malha de cada lote nos KMZ da ARTESP (dados abertos). Contratos "
                    "federais encerrados e BRs delegadas a MG: mesmo trecho da sucessora ou pelas descrições de local do SNV "
+                   "(critério em geo/complementos_tracados.csv — cálculo próprio). MS: estaduais pelos km do SRE/2024 da "
+                   "AGESUL e BRs delegadas pelo SNV, com os trechos de cada contrato; RS: camada 'Rodovias concedidas no RS' "
+                   "do DAER-RS (IEDE-RS), que atribui cada segmento à concessionária "
                    "(critério em geo/complementos_tracados.csv — cálculo próprio). Sem traçado oficial, a linha liga as "
                    "praças na ordem do km (aproximação). Círculos = praças federais (coordenadas da ANTT), tamanho = veículos "
-                   "equivalentes que passaram na praça nos últimos 12 meses. SPEs sem praça georreferenciada (SP e MG) "
+                   "equivalentes que passaram na praça nos últimos 12 meses. SPEs sem praça georreferenciada (SP, MG, MS e RS) "
                    "aparecem só pela linha — o VEQ LTM da SPE fica no tooltip; sem traçado, num ponto aproximado do cadastro."
                    + (f" Sem traçado: {', '.join(sem_tr)}." if len(sem_tr) else "")
                    + (f" Sem posição no mapa: {', '.join(sem_pos.nome)}." if len(sem_pos) else ""))
