@@ -16,6 +16,14 @@ Fontes (todas públicas):
   código SRE e km inicial/final por segmento); `derpr` corta o SRE do DER-PR; `snvaux` corta os segmentos auxiliares do
   SNV (contornos/acessos/travessias/variantes) cujo código começa pelo prefixo da coluna `rodovia`; `ignorar` descarta
   um trecho federal da ANTT cujo km não corresponde ao eixo principal da BR no SNV (substituído por outra linha).
+- MS (AGEMS): rodovias estaduais dos lotes de MS (MS-306, MS-112, MS-040, MS-338, MS-395) cortadas pelos km do
+  Sistema Rodoviário Estadual SRE/2024 da AGESUL (ArcGIS Server do Governo de MS, pinms.ms.gov.br,
+  AGESUL/SRE_2024, código SRE e km inicial/final por segmento), coluna `base` = `agesul` em
+  geo/complementos_tracados.csv; BRs delegadas a MS (BR-158, BR-262, BR-267, BR-436) pelo SNV. Cópia de reserva em
+  geo/agesul_ms_trechos.geojson.
+- RS (AGERGS): camada "Rodovias concedidas no RS" do DAER-RS na IEDE-RS (iede.rs.gov.br, DAER/Rodovias_concedidas_no_RS),
+  que já atribui cada segmento do SRE à concessionária (coluna `concessao`: SACYR = Rota de Santa Maria, CSG = Caminhos
+  da Serra Gaúcha). Cópia de reserva em geo/daer_rs_concedidas.geojson.
 - SP (ARTESP): KMZ oficiais por lote do dataset "malha-rodoviaria" do portal de dados abertos da ARTESP.
   O portal só é acessível de redes abertas (GitHub Actions); se falhar, os lotes de SP ficam de fora e o app usa o
   ponto aproximado do cadastro.
@@ -50,6 +58,13 @@ URL_DER_PR = os.environ.get(
     "DER_PR_URL", "https://geoserver.pr.gov.br/geoserver/ows?service=wfs&version=2.0.0&request=GetFeature"
     "&typeNames=der:sistema_rodoviario_lin_p31982&outputFormat=application/json&srsName=EPSG:4674")
 AUX_TIPO = {"A": "acesso", "C": "contorno", "U": "travessia urbana", "V": "variante"}
+AGESUL_MS = RAIZ / "geo" / "agesul_ms_trechos.geojson"     # cópia (só as rodovias usadas) do SRE/2024 da AGESUL
+DAER_RS = RAIZ / "geo" / "daer_rs_concedidas.geojson"      # cópia da camada de rodovias concedidas do DAER-RS
+URL_AGESUL = os.environ.get(
+    "AGESUL_URL", "https://www.pinms.ms.gov.br/arcgis/rest/services/AGESUL/SRE_2024/MapServer/0/query")
+URL_DAER_RS = os.environ.get(
+    "DAER_RS_URL", "https://iede.rs.gov.br/server/rest/services/DAER/Rodovias_concedidas_no_RS/FeatureServer/0/query")
+DAER_CONC = {"SACYR": "RS-RSM", "CSG": "RS-CSG"}   # coluna `concessao` do DAER -> id no cadastro
 RAW = "https://raw.githubusercontent.com/pricediscoveryblog-ops/coletor-concessoes/"
 URL_TRECHOS = os.environ.get("TRECHOS_URL", RAW + "dados/trechos_antt.parquet")
 URL_CADASTRO = os.environ.get("CADASTRO_URL", RAW + "main/cadastro/concessoes.csv")
@@ -205,6 +220,100 @@ def der_pr(rods: set[str], log: list) -> SNV | None:
         "vl_km_fina": f["properties"]["km_final"], "sg_tipo_tr": "B", "ds_tipo_ad": f["properties"].get("tipojuris", ""),
         "vl_codigo": f["properties"]["trecho"], "versao_snv": "", "xi": f["properties"].get("xi"),
         "yi": f["properties"].get("yi")}} for f in sel]})
+
+
+def arcgis_geojson(url: str, where: str, campos: str) -> dict:
+    """Consulta uma camada do ArcGIS Server (query, GeoJSON em WGS84), paginando pelo limite de registros."""
+    from urllib.parse import urlencode
+    feats, offset = [], 0
+    while True:
+        q = urlencode({"where": where, "outFields": campos, "returnGeometry": "true", "outSR": 4326,
+                       "geometryPrecision": 6, "f": "geojson", "resultOffset": offset, "resultRecordCount": 1000})
+        d = json.loads(baixar(f"{url}?{q}", timeout=300))
+        if "error" in d:
+            raise ValueError(str(d["error"])[:200])
+        lote = d.get("features", [])
+        feats += [f for f in lote if f.get("geometry")]
+        if len(lote) < 1000:
+            break
+        offset += 1000
+    if not feats:
+        raise ValueError("consulta sem feições")
+    return {"type": "FeatureCollection", "features": feats}
+
+
+def compactar(feats: list[dict], tol: float = 0.0001) -> list[dict]:
+    """Simplifica (~10 m) e arredonda as coordenadas para a cópia de reserva versionada no repositório."""
+    out = []
+    for f in feats:
+        g = shape(f["geometry"]).simplify(tol)
+        if g.is_empty:
+            continue
+        linhas = [g] if g.geom_type == "LineString" else list(g.geoms)
+        out.append({"type": "Feature", "properties": f["properties"], "geometry": {
+            "type": "MultiLineString",
+            "coordinates": [[[round(x, CASAS), round(y, CASAS)] for x, y in ln.coords] for ln in linhas]}})
+    return out
+
+
+def com_reserva(nome: str, arq: Path, baixa, log: list) -> dict | None:
+    """Baixa a camada; se der certo, regrava a cópia de reserva; se falhar, usa a cópia."""
+    try:
+        gd = baixa()
+        gd["features"] = compactar(gd["features"])
+        arq.write_text(json.dumps(gd, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        log.append(f"{nome}: {len(gd['features'])} segmentos baixados; cópia em {arq.name}")
+        return gd
+    except Exception as e:  # noqa: BLE001
+        if arq.exists():
+            log.append(f"{nome}: serviço indisponível ({e}); usando a cópia {arq.name}")
+            return json.loads(arq.read_text(encoding="utf-8"))
+        log.append(f"{nome}: serviço indisponível ({e}) e sem cópia; sem traçado")
+        return None
+
+
+def agesul_ms(rods: set[str], log: list) -> SNV | None:
+    """SRE/2024 da AGESUL como base no esquema do SNV: chave (rodovia, 'MS'), km inicial/final por segmento. Entram
+    eixo principal, travessias urbanas e contornos, que formam a sequência de km da rodovia."""
+    if not rods:
+        return None
+    lista = ",".join(f"'{r}'" for r in sorted(rods))
+    gd = com_reserva("AGESUL (SRE/2024)", AGESUL_MS, lambda: arcgis_geojson(
+        URL_AGESUL, f"NOME IN ({lista})", "CODSRE,NOME,TIPO_TRECH,INICIO_KM,FIM_KM,INITRECHO,FIMTRECHO,ADMINISTR"), log)
+    if gd is None:
+        return None
+    return SNV({"features": [{"geometry": f["geometry"], "properties": {
+        "vl_br": str(f["properties"]["NOME"]).zfill(3), "sg_uf": "MS", "vl_km_inic": f["properties"]["INICIO_KM"],
+        "vl_km_fina": f["properties"]["FIM_KM"], "sg_tipo_tr": "B", "ds_tipo_ad": f["properties"].get("ADMINISTR", ""),
+        "vl_codigo": f["properties"].get("CODSRE", ""), "versao_snv": ""}} for f in gd["features"]
+        if str(f["properties"]["NOME"]).zfill(3) in rods]})
+
+
+def tracados_daer_rs(log: list) -> list[dict]:
+    """Concessões estaduais do RS: segmentos da camada do DAER-RS atribuídos a cada concessionária (sem corte por km)."""
+    lista = ",".join(f"'{c}'" for c in DAER_CONC)
+    gd = com_reserva("DAER-RS (rodovias concedidas)", DAER_RS, lambda: arcgis_geojson(
+        URL_DAER_RS, f"concessao IN ({lista})",
+        "codigo_sre,nome,km_inicio,km_final,administracao,concessao,federal_superposta"), log)
+    if gd is None:
+        return []
+    grupos = defaultdict(list)
+    for f in gd["features"]:
+        p = f["properties"]
+        id_ = DAER_CONC.get(str(p.get("concessao", "")).strip().upper())
+        if not id_:
+            continue
+        g = shape(f["geometry"])
+        linhas = [g] if g.geom_type == "LineString" else list(g.geoms)
+        grupos[(id_, str(p.get("nome", "")).strip())].append(
+            (float(p.get("km_inicio") or 0), float(p.get("km_final") or 0), [ln.simplify(TOL) for ln in linhas]))
+    feats = []
+    for (id_, rod), segs in sorted(grupos.items()):
+        ki, kf = min(s[0] for s in segs), max(s[1] for s in segs)
+        feats.append(feature(id_, rod, "RS", ki, kf, [ln for s in segs for ln in s[2]],
+                             "DAER-RS (IEDE-RS, camada Rodovias concedidas no RS; concessionária pela coluna concessao)"))
+    log.append(f"DAER-RS: {len(feats)} rodovias em {len({k[0] for k in grupos})} concessões")
+    return feats
 
 
 def br_num(rod: str) -> str | None:
@@ -393,6 +502,8 @@ def main() -> None:
             "vl_br": f["properties"]["codigo_snv"][:4], "sg_uf": "MG", "vl_km_inic": f["properties"]["km_inicial"],
             "vl_km_fina": f["properties"]["km_final"], "sg_tipo_tr": "B", "ds_tipo_ad": f["properties"]["jurisdicao"],
             "vl_codigo": f["properties"]["codigo_snv"], "versao_snv": ""}} for f in gd["features"]]})
+    rods_ms = {re.search(r"(\d{1,3})\s*$", r.rodovia).group(1).zfill(3) for r in comp.itertuples() if r.base == "agesul"}
+    der_ms = agesul_ms(rods_ms, log)
     for r in comp.itertuples():
         excl = r.excluir_adm or None
         if r.base == "ignorar":
@@ -404,6 +515,9 @@ def main() -> None:
             chave = r.rodovia.strip().upper()
             base, fonte = snv_aux, f"{fonte_snv}, segmentos {chave}*"
             rot = f"BR-{chave[:3]} ({AUX_TIPO.get(chave[3:4], 'acesso')})"
+        elif r.base == "agesul":
+            chave = re.search(r"(\d{1,3})\s*$", r.rodovia).group(1).zfill(3)
+            base, rot, fonte = der_ms, f"MS-{chave}", "AGESUL (SRE/2024, ArcGIS Server do Governo de MS)"
         elif r.base == "dermg":
             num = re.search(r"(\d{1,3})\s*$", r.rodovia).group(1).zfill(3)
             chave, base, rot = num + "E", der, r.rodovia
@@ -420,7 +534,9 @@ def main() -> None:
             feats.append(feature(r.id_concessao, rot, r.uf, r.km_ini, kf, linhas, f"{fonte}; critério: {r.criterio}"))
         else:
             log.append(f"complemento sem geometria: {r.id_concessao} {r.rodovia}/{r.uf}")
-    # 3) SP
+    # 3) RS: camada de rodovias concedidas do DAER-RS
+    feats += tracados_daer_rs(log)
+    # 4) SP
     if not args.sem_artesp:
         feats += tracados_artesp(cad, log)
 
