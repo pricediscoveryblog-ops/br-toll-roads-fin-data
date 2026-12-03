@@ -1,7 +1,8 @@
 name: tracados-rodovias
 
 # Regenera geo/tracados.geojson (traçado das concessões para o mapa):
-# SNV/DNIT x trechos ANTT (federais) + SRE do DER-PR (estaduais dos lotes do PR) + KMZ por lote da ARTESP (SP).
+# SNV/DNIT x trechos ANTT (federais) + SRE do DER-PR (lotes do PR) + SRE/2024 da AGESUL (MS) + DAER-RS (RS)
+# + KMZ por lote da ARTESP (SP).
 on:
   workflow_dispatch:
   push:
@@ -40,6 +41,8 @@ jobs:
           git add geo/tracados.geojson
           # cópia de reserva do SRE do DER-PR (usada se o GeoServer do Paraná falhar numa execução futura)
           if [ -f geo/der_pr_trechos.geojson ]; then git add geo/der_pr_trechos.geojson; fi
+          # cópias de reserva do SRE/2024 da AGESUL (MS) e das rodovias concedidas do DAER-RS
+          for f in geo/agesul_ms_trechos.geojson geo/daer_rs_concedidas.geojson; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "sem mudança"; exit 0; fi
           git commit -q -m "geo: traçados das rodovias $(date -u +%Y-%m-%d)"
           # a main pode ter andado durante a execução (outro commit): rebase antes de enviar, com novas tentativas
