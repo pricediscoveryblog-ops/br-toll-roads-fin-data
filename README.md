@@ -1,6 +1,11 @@
 # BR Toll Roads Fin Data
 
-App Streamlit público do Price Discovery para concessões rodoviárias brasileiras (federais/ANTT, SP/ARTESP e MG/Artemig).
+App Streamlit público do Price Discovery para concessões rodoviárias brasileiras (federais/ANTT, SP/ARTESP, MG/Artemig,
+MS/AGEMS e RS/AGERGS).
+
+AGEMS e AGERGS não publicam tráfego em dados abertos: as SPEs de MS (Way 306, Way 112, Caminhos da Celulose) e do RS
+(Rota de Santa Maria, Caminhos da Serra Gaúcha) entram com cadastro, prazos, acionistas e financeiro da CVM; o tráfego
+delas vem de `cadastro/trafego_curadoria.csv` do coletor, quando preenchido.
 
 Abas: visão geral e mapa (legenda por grupo; consolidado de tráfego, receita e EBITDA ajustados, capex, capex de
 manutenção, dívida bruta/líquida e custo da dívida com spread sobre o soberano), operacional por SPE (tráfego vs PIB,

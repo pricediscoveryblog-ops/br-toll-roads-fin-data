@@ -3,7 +3,8 @@
 Fontes (todas públicas):
 - Coletor pricediscoveryblog-ops/coletor-concessoes: branch `dados` (tráfego ANTT/ARTESP, praças, dados econômicos
   ANTT), branch `dados-financeiro` (DFP/ITR da CVM das SPEs, provisão de manutenção, debêntures SND/ANBIMA, acionistas
-  do FRE) e `cadastro/` na main (cadastro mestre e acionistas por curadoria).
+  do FRE) e `cadastro/` na main (cadastro mestre, prazos, acionistas e tráfego por curadoria — este último para as
+  agências sem dados abertos de tráfego: AGEMS/MS e AGERGS/RS).
 - Price Discovery Scanning (pricediscoveryblog-ops/universo-setorial, saidas/ na main): ETTJ ANBIMA, macro
   (IPCA, PIB, PTAX) e, enquanto o bloco financeiro não roda, a base de debêntures como reserva.
 Métricas calculadas aqui são marcadas como cálculo próprio.
@@ -167,6 +168,31 @@ def ler_acionistas_curadoria() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=TTL)
+def ler_trafego_curadoria() -> pd.DataFrame:
+    """Tráfego mensal por praça das agências estaduais sem dados abertos (AGEMS/MS e AGERGS/RS): curadoria em
+    cadastro/trafego_curadoria.csv do coletor (id;praca;mes;veic_eq;veic_total;veic_pesado;fonte;obs), preenchida a
+    partir dos relatórios da agência (ex.: RETOF mensal no SIA da AGERGS) ou das demonstrações das SPEs."""
+    c = _ler_arquivo(BASE_CAD + "trafego_curadoria.csv", "csv", sep=";", dtype=str, keep_default_na=False)
+    if c.empty or "id" not in c:
+        return pd.DataFrame()
+    c = c[c["id"].str.strip() != ""].copy()
+    c["mes"] = pd.to_datetime(c["mes"].str.strip(), errors="coerce").dt.to_period("M").dt.to_timestamp()
+    for col in ("veic_eq", "veic_total", "veic_pesado"):
+        v = c[col].astype(str).str.strip() if col in c else pd.Series("", index=c.index)
+        br = v.str.contains(",", regex=False)          # '1.234,5' (BR) ou '1234.5'
+        v = v.where(~br, v.str.replace(".", "", regex=False).str.replace(",", ".", regex=False))
+        c[col] = pd.to_numeric(v.replace("", None), errors="coerce")
+    c = c[c.mes.notna() & c.veic_eq.notna()]
+    if c.empty:
+        return pd.DataFrame()
+    c["veic_total"] = c.veic_total.fillna(c.veic_eq)
+    c["veic_pesado"] = c.veic_pesado.fillna(0.0)
+    c["fonte"] = c["fonte"].replace("", "curadoria")
+    g = c.groupby(["id", "praca", "mes", "fonte"], as_index=False)[["veic_eq", "veic_total", "veic_pesado"]].sum()
+    return g.rename(columns={"id": "id_concessao"})
+
+
+@st.cache_data(ttl=TTL)
 def ler_prazos() -> pd.DataFrame:
     """Prazos contratuais (curadoria em cadastro/prazos.csv do coletor: ANTT, ARTESP e Agência Minas/FRE)."""
     p = _ler_arquivo(BASE_CAD + "prazos.csv", "csv", sep=";", dtype=str, keep_default_na=False)
@@ -291,6 +317,9 @@ def trafego_mensal() -> pd.DataFrame:
             veic_eq=("veic_eq", "sum"), veic_total=("veic_total", "sum"), veic_pesado=("veic_pesado", "sum"))
         g["fonte"] = "ARTESP"
         partes.append(g)
+    c = ler_trafego_curadoria()
+    if not c.empty:
+        partes.append(c)
     t = pd.concat(partes, ignore_index=True) if partes else pd.DataFrame()
     if not t.empty:
         t["mes"] = pd.to_datetime(t["mes"])
@@ -1018,7 +1047,7 @@ f_ag = st.sidebar.multiselect("Agência", sorted(cad.agencia.unique()), default=
 f_reg = st.sidebar.multiselect("Região", list(REGIOES.values()), default=list(REGIOES.values()))
 f_gr = st.sidebar.multiselect("Grupo controlador", GRUPOS)
 so_ativas = st.sidebar.checkbox("Esconder SPEs sem tráfego nos últimos 12 meses", value=True,
-                                help="SPEs sem nenhuma série de tráfego publicada (ex.: Artemig) continuam na lista.")
+                                help="SPEs sem nenhuma série de tráfego publicada (ex.: Artemig, AGEMS, AGERGS) continuam na lista.")
 sel = met[met.agencia.isin(f_ag) & met.regiao_nome.isin(f_reg)]
 if f_gr:
     sel = sel[sel.grupo.isin(f_gr)]
@@ -1032,7 +1061,8 @@ if len(_atras_sel):
                        "vai até o último mês publicado; nos consolidados com janela única, ficam fora: "
                        + ", ".join(f"{n} ({d:%m/%Y})" for n, d in zip(_atras_sel.nome, _atras_sel.ultimo_mes)) + ".")
 st.sidebar.markdown("---")
-st.sidebar.caption("Price Discovery · dados abertos ANTT, ARTESP, CVM, SND, ANBIMA, IBGE e BCB. "
+st.sidebar.caption("Price Discovery · dados abertos ANTT, ARTESP, CVM, SND, ANBIMA, IBGE e BCB; cadastro e prazos de "
+                   "Agência Minas/Artemig, AGEMS (MS) e AGERGS (RS) por curadoria. "
                    "Grupo marcado 'validar' vem de conhecimento prévio, ainda sem documento.")
 
 st.title("BR Toll Roads Fin Data")
@@ -1203,11 +1233,12 @@ with aba_mapa:
             st.plotly_chart(layout(fig, "Linha do tempo dos contratos (início do prazo vigente → término contratual)",
                                    h=max(320, 28 * len(tl) + 120)), width="stretch")
         st.caption("Início = assinatura do termo de arrolamento e transferência de bens / assunção do sistema (ANTT: "
-                   "'Início da Concessão'; ARTESP: mês de início; MG: autorização de início da operação). Nos contratos "
+                   "'Início da Concessão'; ARTESP: mês de início; MG: autorização de início da operação; MS/RS: assunção do sistema "
+                   "divulgada pela AGEMS/AGERGS ou pelo governo estadual). Nos contratos "
                    "modernizados por aditivo, o prazo vigente conta da data do aditivo. Término contratual = início do prazo "
                    "+ prazo (ou data informada pelo regulador/companhia quando houve prorrogação). Contratos encerrados ou "
                    "sucedidos entram com zero e ficam fora das médias. Considera todas as SPEs do grupo no cadastro, não só as "
-                   "do filtro de agência/região. Fontes: ANTT, ARTESP, Agência Minas e FRE (curadoria em cadastro/prazos.csv "
+                   "do filtro de agência/região. Fontes: ANTT, ARTESP, Agência Minas, AGEMS, AGERGS e FRE (curadoria em cadastro/prazos.csv "
                    "do coletor); médias e ponderação = cálculo próprio.")
 
     # ---- consolidado (gráficos)
@@ -1221,7 +1252,7 @@ with aba_mapa:
                              "última barra, depois dos anos fechados. Saldos (dívida) = posição na data de fim do período.")
     com_ltm = base_per.endswith("(LTM)")
     st.caption("Empilhado por " + ("SPE (grupo selecionado no filtro)" if por_spe else "grupo controlador")
-               + ". Fontes: tráfego ANTT/ARTESP; financeiro CVM (DFP e, no LTM, ITR) das SPEs com registro. "
+               + ". Fontes: tráfego ANTT/ARTESP (e curadoria para AGEMS/AGERGS); financeiro CVM (DFP e, no LTM, ITR) das SPEs com registro. "
                  "Somas de SPEs, não o consolidado contábil da holding (sem eliminações nem dívida da holding).")
 
     # financeiro: anos fechados (ano da data de fim do exercício) + LTM opcional
@@ -2232,7 +2263,7 @@ with aba_op:
             st.caption("Demais = contratos vigentes do grupo no cadastro, exceto esta SPE. Pesos da média ponderada = EBITDA "
                        "ajustado do último exercício (DFP) de cada SPE; SPEs sem registro na CVM/sem DFP ou com EBITDA ≤ 0 ficam "
                        "fora da ponderação (entram na média simples). Contratos encerrados, sucedidos ou a iniciar ficam fora "
-                       "das médias. Cálculo próprio sobre prazos da ANTT/ARTESP/Agência Minas.")
+                       "das médias. Cálculo próprio sobre prazos da ANTT/ARTESP/Agência Minas/AGEMS/AGERGS.")
             with st.expander("Prazos das SPEs do grupo"):
                 tb_ = tg_[["nome", "situacao", "inicio_concessao", "prazo_anos", "inicio_prazo_vigente", "termino_contratual",
                            "anos_restantes", "ebitda_aj", "exercicio_ebitda", "fonte"]].sort_values("termino_contratual")
@@ -2342,7 +2373,7 @@ with aba_comp:
             st.caption(f"Coorte: {len(base_all)} SPEs com {fx_} a transcorrer (hoje, {HOJE:%d/%m/%Y}). "
                        f"{n_sem} contratos ficam fora por estarem encerrados ou sem prazo cadastrado. As medianas de "
                        "referência e os percentis passam a ser calculados só dentro desta coorte. Cálculo próprio sobre "
-                       "datas da curadoria (ANTT, ARTESP, Agência Minas/FRE).")
+                       "datas da curadoria (ANTT, ARTESP, Agência Minas, AGEMS, AGERGS e FRE).")
             if base_all.empty:
                 st.warning("Nenhuma SPE nessa faixa de prazo — amplie a faixa ou a tolerância.")
     # seleção individual guardada que saiu da coorte: limpa antes de desenhar o widget
@@ -2619,6 +2650,11 @@ with aba_mac:
 with aba_met:
     st.markdown("""
 **Fontes.** Tráfego: ANTT (federais, veículos equivalentes por praça e mês) e ARTESP (SP, tráfego diário agregado por mês).
+AGEMS (MS) e AGERGS (RS) não publicam séries de tráfego em dados abertos (a AGERGS recebe o RETOF mensal das
+concessionárias no SIA, com consulta pública protegida por captcha); para essas SPEs o tráfego vem só da curadoria em
+cadastro/trafego_curadoria.csv do coletor, quando preenchida. Concessões estaduais incluídas: MS (Way 306, Way 112 e
+Caminhos da Celulose/Rota da Celulose) e RS (Rota de Santa Maria/RSC-287 e Caminhos da Serra Gaúcha/Bloco 3). A EGR
+(estatal gaúcha que cobra pedágio sem contrato de concessão) fica fora.
 Financeiro: CVM Dados Abertos (DFP/ITR) de cada SPE com registro, lido com o mesmo código do Price Discovery Scanning
 (anual, trimestral por diferença de acumulados e LTM). Debêntures: SND (cadastro) e ANBIMA (taxa indicativa, duration).
 Acionistas: Formulário de Referência (posição acionária) e curadoria. Juros: ETTJ ANBIMA. Macro: IBGE e BCB.
@@ -2638,7 +2674,8 @@ Acionistas: Formulário de Referência (posição acionária) e curadoria. Juros
   sobre o soberano no mesmo prazo; custo implícito = juros pagos ÷ dívida bruta média (toda a dívida, regime de caixa).
 
 **Prazos contratuais (curadoria).** Início = assinatura do termo de arrolamento e transferência de bens / assunção do
-sistema (ANTT: "Início da Concessão"; ARTESP: mês de início; MG: autorização de início da operação ou FRE). Contratos
+sistema (ANTT: "Início da Concessão"; ARTESP: mês de início; MG: autorização de início da operação ou FRE; MS/RS:
+assunção do sistema divulgada pela AGEMS/AGERGS ou pelo governo estadual). Contratos
 federais modernizados por aditivo contam o prazo novo a partir do aditivo. Término = início do prazo + prazo, ou a data
 divulgada quando houve prorrogação. Tempo restante = término − hoje; médias do grupo simples e ponderadas pelo EBITDA
 ajustado do último exercício (cálculo próprio).
