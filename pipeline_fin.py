@@ -475,7 +475,9 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
     fig3.update_layout(barmode="stack", height=440, legend=dict(orientation="h", y=-0.2),
                        title=f"Capex por ano no ciclo de investimento — {un} (barras) e % acumulado (linha)")
     fig3.update_yaxes(title_text=un, secondary_y=False)
-    fig3.update_yaxes(title_text="% do capex do ciclo", range=[0, 110], secondary_y=True)
+    fig3.update_yaxes(title_text="% do capex do ciclo", range=[0, 110], autorange=False, tickmode="array",
+                      tickvals=[0, 25, 50, 75, 100], ticktext=["0%", "25%", "50%", "75%", "100%"], showgrid=False,
+                      rangemode="tozero", secondary_y=True)
     st.plotly_chart(fig3, width="stretch")
     cap_total = (fluxo.capex_v * fluxo.peso)[fluxo.id_pipeline.isin(cc.id_pipeline.unique())].sum()
     resumo_ciclo = ", ".join(f"{fluxo.loc[fluxo.id_pipeline == i, 'lote'].iloc[0]}: {int(fluxo.loc[fluxo.id_pipeline == i, 'ano'].min())}–{a}"
