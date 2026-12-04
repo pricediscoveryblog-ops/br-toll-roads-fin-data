@@ -26,6 +26,7 @@ import argparse
 import json
 import re
 import sys
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -45,7 +46,6 @@ TRACADOS = RAIZ / "geo" / "tracados.geojson"
 SAIDA = RAIZ / "geo" / "pipeline.geojson"
 MONITOR = RAIZ / "geo" / "pipeline_monitor.json"
 URL_ANTT = "https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias"
-OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
 GRUPOS_ANTT = {"editais": "edital", "estudos em andamento": "estudo"}
 
 
@@ -54,18 +54,31 @@ def bbox(txt: str) -> tuple[float, float, float, float]:
     return s, w, n, e
 
 
-def overpass(refs: list[str], caixa: tuple, log: list) -> list[dict]:
-    s, w, n, e = caixa
-    rx = "|".join(refs)  # só letras, dígitos e hífen (sem escapes: a string do Overpass não aceita "\-")
-    q = (f'[out:json][timeout:180];way["highway"]["ref"~"(^|;)\\\\s*({rx})\\\\s*(;|$)"]({s},{w},{n},{e});out geom;')
-    for url in OVERPASS:
-        try:
-            req = urllib.request.Request(url, data=("data=" + urllib.parse.quote(q)).encode(),
-                                         headers={"User-Agent": "Mozilla/5.0 (price-discovery pipeline)"})
-            with urllib.request.urlopen(req, timeout=240) as r:
-                return json.loads(r.read()).get("elements", [])
-        except Exception as ex:  # noqa: BLE001
-            log.append(f"Overpass falhou ({url}): {ex}")
+UA_OSM = "price-discovery-br-toll-roads/1.0 (github.com/pricediscoveryblog-ops/br-toll-roads-fin-data)"
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+            "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+
+
+def overpass(pedidos: list[tuple[list[str], tuple]], log: list) -> list[dict]:
+    """Uma única consulta ao Overpass com todas as (refs, caixa) — os servidores públicos limitam a frequência."""
+    partes = []
+    for refs, (s, w, n, e) in pedidos:
+        rx = "|".join(refs)  # só letras, dígitos e hífen (sem escapes: a string do Overpass não aceita "\-")
+        partes.append(f'way["highway"]["ref"~"(^|[; ])({rx})([; ]|$)"]({s},{w},{n},{e});')
+    q = "[out:json][timeout:240];(" + "".join(partes) + ");out geom;"
+    for tentativa in range(2):
+        for url in OVERPASS:
+            try:
+                req = urllib.request.Request(url, data=("data=" + urllib.parse.quote(q)).encode(),
+                                             headers={"User-Agent": UA_OSM, "Accept": "application/json",
+                                                      "Content-Type": "application/x-www-form-urlencoded"})
+                with urllib.request.urlopen(req, timeout=300) as r:
+                    els = json.loads(r.read()).get("elements", [])
+                log.append(f"Overpass ok ({url}): {len(els)} vias")
+                return els
+            except Exception as ex:  # noqa: BLE001
+                log.append(f"Overpass falhou ({url}, tentativa {tentativa + 1}): {ex}")
+                time.sleep(20)
     return []
 
 
@@ -148,12 +161,11 @@ def main() -> None:
         f["properties"]["preliminar"] = False
         feats.append(f)
     if not args.sem_osm:
-        recorte = None
-        for r in tr[tr.base.isin(["osm", "osm-sp"])].itertuples():
-            caixa, refs = bbox(r.bbox), [x.strip() for x in r.rodovia.split("|")]
-            if r.base == "osm-sp" and recorte is None:
-                recorte = concedidas()
-            elems = overpass(refs, caixa, log)
+        osm = tr[tr.base.isin(["osm", "osm-sp"])]
+        pedidos = [([x.strip() for x in r.rodovia.split("|")], bbox(r.bbox)) for r in osm.itertuples()]
+        elems = overpass(pedidos, log) if pedidos else []
+        recorte = concedidas() if osm.base.eq("osm-sp").any() else None
+        for r, (refs, caixa) in zip(osm.itertuples(), pedidos):
             for ref in refs:
                 linhas = linhas_osm(elems, ref, caixa, recorte if r.base == "osm-sp" else None)
                 if not linhas:
