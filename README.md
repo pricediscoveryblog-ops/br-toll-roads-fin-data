@@ -28,4 +28,13 @@ delegadas pelo SNV, trechos de cada contrato em `geo/complementos_tracados.csv` 
 `geo/agesul_ms_trechos.geojson`. RS (AGERGS): camada `DAER/Rodovias_concedidas_no_RS` da IEDE-RS, que já atribui cada
 segmento à concessionária (SACYR = Rota de Santa Maria, CSG = Caminhos da Serra Gaúcha); cópia em
 `geo/daer_rs_concedidas.geojson`.
+Pipeline de leilões (novas concessões, no mapa da Visão geral): cadastro em `geo/pipeline_leiloes.csv` (ANTT — página
+"Rodovias > Novos projetos de concessão", grupos "Editais" = **pipeline edital**, com data de leilão, e "Estudos em
+andamento" = **pipeline estudo**, sem data; otimizações contratuais ficam fora; ARTESP — projetos qualificados do PPI-SP
+da SPI-SP, eixo Rodovias). Traçado em `geo/pipeline.geojson`, gerado por `scripts/gerar_pipeline.py` (workflow
+`.github/workflows/pipeline.yml`, semanal, manual ou ao mudar o cadastro): federais pelos km de
+`geo/pipeline_trechos.csv` sobre o SNV/DNIT; Polo Goiânia (GO) e Circuito das Águas (SP) pelo OpenStreetMap (traçado
+preliminar). O mesmo workflow lê a página da ANTT e grava `geo/pipeline_monitor.json`; o app avisa quando a página
+tem projeto novo, que mudou de grupo ou que saiu (leiloado) e o cadastro precisa ser atualizado.
+
 Ainda sem traçado: lotes antigos da ARTESP sem KMZ (TEBE, Triângulo do Sol, ViaOeste).

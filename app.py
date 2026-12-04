@@ -306,6 +306,47 @@ def tracados_oficiais(versao: tuple = ()) -> tuple[pd.DataFrame, str]:
     return pd.DataFrame(linhas), str(g.get("snv", ""))
 
 
+# ---- pipeline de leilões de NOVAS concessões (ANTT "Novos projetos de concessão" + ARTESP/SPI-SP): cadastro em
+# geo/pipeline_leiloes.csv, traçado em geo/pipeline.geojson (scripts/gerar_pipeline.py, workflow pipeline.yml)
+ARQ_PIPE_GEO = Path(__file__).resolve().parent / "geo" / "pipeline.geojson"
+ARQ_PIPE_CAD = Path(__file__).resolve().parent / "geo" / "pipeline_leiloes.csv"
+ARQ_PIPE_MON = Path(__file__).resolve().parent / "geo" / "pipeline_monitor.json"
+PIPE_STATUS = {"edital": "Pipeline edital", "estudo": "Pipeline estudo"}
+# cor do miolo da linha (as duas levam contorno escuro, para não confundir com as cores dos grupos)
+PIPE_COR = {"Pipeline edital": "#FFD400", "Pipeline estudo": "#00E5FF"}
+
+
+@st.cache_data(ttl=TTL, show_spinner=False)
+def pipeline_leiloes(versao: tuple = ()) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """(cadastro dos lotes, uma linha por polilinha do traçado, leitura mais recente da página da ANTT)."""
+    try:
+        cad_p = pd.read_csv(ARQ_PIPE_CAD, sep=";", dtype=str, keep_default_na=False)
+    except Exception:  # noqa: BLE001
+        return pd.DataFrame(), pd.DataFrame(), {}
+    cad_p["data"] = pd.to_datetime(cad_p.data_leilao, errors="coerce")
+    cad_p["status_rot"] = cad_p.status.map(PIPE_STATUS).fillna("Pipeline estudo")
+    linhas = []
+    try:
+        g = json.loads(ARQ_PIPE_GEO.read_text(encoding="utf-8"))
+        for f in g.get("features", []):
+            p = f["properties"]
+            if p.get("km_ini") is not None:
+                trecho = f"{p['rodovia']}/{p['uf']} km {p['km_ini']:,.1f}–{p['km_fim']:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
+            else:
+                trecho = f"{p['rodovia']}/{p['uf']}"
+            if p.get("preliminar"):
+                trecho += " — traçado preliminar (OpenStreetMap, cálculo próprio)"
+            for c in f["geometry"]["coordinates"]:
+                linhas.append({"id_pipeline": p["id_concessao"], "path": c, "trecho": trecho})
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        mon = json.loads(ARQ_PIPE_MON.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        mon = {}
+    return cad_p, pd.DataFrame(linhas), mon
+
+
 @st.cache_data(ttl=TTL)
 def trafego_mensal() -> pd.DataFrame:
     """Base única praça x mês: veículos equivalentes pagantes, total de veículos e pesados."""
@@ -1148,7 +1189,14 @@ with aba_mapa:
         pontos.append(pr[["nome", "grupo", "local", "latitude", "longitude", "veic_eq_ltm"]])
     # SPEs sem praça georreferenciada: ponto aproximado do cadastro (sede/centro do trecho) — só quando não há traçado
     # oficial; com traçado (ex.: lotes ARTESP), a linha já localiza a SPE e o VEQ LTM vai no tooltip da linha
-    tracado = st.checkbox("Mostrar traçado das rodovias", value=True, key="map_tracado")
+    _cm1, _cm2 = st.columns([1, 2])
+    tracado = _cm1.checkbox("Mostrar traçado das rodovias", value=True, key="map_tracado")
+    _stp = [ARQ_PIPE_GEO.stat(), ARQ_PIPE_CAD.stat()] if ARQ_PIPE_GEO.exists() and ARQ_PIPE_CAD.exists() else []
+    pipe_cad, pipe_tr, pipe_mon = pipeline_leiloes(tuple((x.st_mtime_ns, x.st_size) for x in _stp))
+    pipe_ver = _cm2.multiselect("Pipeline de leilões (novas concessões ANTT e ARTESP)", list(PIPE_COR),
+                                default=list(PIPE_COR), key="map_pipeline",
+                                help="Pipeline edital: edital publicado, com data de leilão. Pipeline estudo: estudos "
+                                     "em andamento, sem data de leilão divulgada. Otimizações contratuais ficam fora.")
     # a chave do cache inclui data/tamanho do arquivo: cada atualização do workflow aparece sem esperar o TTL
     _st = ARQ_TRACADOS.stat() if ARQ_TRACADOS.exists() else None
     tr_of, versao_snv = tracados_oficiais((_st.st_mtime_ns, _st.st_size) if _st else ())
@@ -1165,6 +1213,7 @@ with aba_mapa:
         pt["cor"] = pt.grupo.map(lambda g: hex_rgb(COR_GRUPO.get(g, "#B0B0B0")))
         pt["raio"] = 4000 + np.sqrt(pt.veic_eq_ltm.astype(float)) * 4
         pt["veic_eq_ltm_txt"] = pt.veic_eq_ltm.map(lambda v: f"{v:,.0f}".replace(",", "."))
+        pt["extra"] = "Veíc. eq. LTM: " + pt.veic_eq_ltm_txt
         camadas = []
         ufs_geo, ufs_rot = estados_geojson()
         if ufs_geo:
@@ -1202,17 +1251,39 @@ with aba_mapa:
                 cm["cor"] = cm.grupo.map(lambda g: hex_rgb(COR_GRUPO.get(g, "#B0B0B0")))
                 cm["veic_eq_ltm_txt"] = pd.to_numeric(cm.veic_eq_ltm, errors="coerce").fillna(0).map(
                     lambda v: f"{v:,.0f}".replace(",", "."))
-                camadas.append(pdk.Layer("PathLayer", cm[["path", "cor", "nome", "grupo", "local", "veic_eq_ltm_txt"]],
+                cm["extra"] = "Veíc. eq. LTM: " + cm.veic_eq_ltm_txt
+                camadas.append(pdk.Layer("PathLayer", cm[["path", "cor", "nome", "grupo", "local", "extra"]],
                                          get_path="path", get_color="cor", width_min_pixels=3, get_width=4,
                                          opacity=0.85, pickable=True, auto_highlight=True, joint_rounded=True,
                                          cap_rounded=True))
+        # pipeline de leilões: contorno escuro largo + miolo colorido (amarelo = edital, ciano = estudo), por cima
+        pipe_sel = pd.DataFrame()
+        if pipe_ver and not pipe_tr.empty and not pipe_cad.empty:
+            pipe_sel = pipe_tr.merge(pipe_cad, on="id_pipeline")
+            pipe_sel = pipe_sel[pipe_sel.status_rot.isin(pipe_ver)].copy()
+        if len(pipe_sel):
+            pipe_sel["nome"] = pipe_sel.lote + " — " + pipe_sel.orgao
+            pipe_sel["grupo"] = pipe_sel.status_rot
+            pipe_sel["local"] = pipe_sel.data.map(lambda d: f"Leilão previsto: {d:%d/%m/%Y}" if pd.notna(d)
+                                                  else "Leilão: sem data divulgada (estudos em andamento)")
+            pipe_sel["extra"] = "Trecho: " + pipe_sel.trecho
+            pipe_sel["cor"] = pipe_sel.status_rot.map(lambda g: hex_rgb(PIPE_COR[g]))
+            _cols_p = ["path", "cor", "nome", "grupo", "local", "extra"]
+            camadas.append(pdk.Layer("PathLayer", pipe_sel[_cols_p], get_path="path", get_color=[25, 25, 25, 230],
+                                     width_min_pixels=7, get_width=8, pickable=False, joint_rounded=True,
+                                     cap_rounded=True))
+            camadas.append(pdk.Layer("PathLayer", pipe_sel[_cols_p], get_path="path", get_color="cor",
+                                     width_min_pixels=4, get_width=5, opacity=1.0, pickable=True, auto_highlight=True,
+                                     joint_rounded=True, cap_rounded=True))
         st.pydeck_chart(pdk.Deck(
             map_style=None, initial_view_state=pdk.ViewState(latitude=-18, longitude=-50, zoom=3.6),
             layers=camadas + [pdk.Layer("ScatterplotLayer", pt, get_position="[longitude, latitude]", get_fill_color="cor",
                               get_radius="raio", pickable=True, opacity=0.8, stroked=True, get_line_color=[255, 255, 255],
                               line_width_min_pixels=1)],
-            tooltip={"text": "{nome} ({grupo})\n{local}\nVeíc. eq. LTM: {veic_eq_ltm_txt}"}))
+            tooltip={"text": "{nome} ({grupo})\n{local}\n{extra}"}))
         legenda({g: COR_GRUPO[g] for g in GRUPOS if g in set(pt.grupo)})
+        if len(pipe_sel):
+            legenda({g: PIPE_COR[g] for g in PIPE_COR if g in set(pipe_sel.grupo)}, "Pipeline de leilões (linha com contorno escuro)")
         sem_pos = sel[~sel.id.isin(set(com_praca)) & ~sel.id.isin(set(sem.id)) & ~sel.id.isin(com_tracado)]
         sem_tr = sel[~sel.id.isin(com_tracado)].nome if tracado else pd.Series(dtype=str)
         st.caption("Divisas e siglas dos estados: GeoJSON público (click_that_hood), simplificado. "
@@ -1234,6 +1305,45 @@ with aba_mapa:
         notas = [NOTA_TRACADO[i] for i in NOTA_TRACADO if i in set(sel.id)]
         if tracado and notas:
             st.caption("⚠ **Traçados a validar** — " + " ".join(notas))
+
+    # ---- pipeline de leilões de novas concessões
+    if not pipe_cad.empty:
+        st.subheader("Pipeline de leilões — novas concessões (ANTT e ARTESP)")
+        tp = pipe_cad.sort_values(["data", "orgao", "lote"], na_position="last").copy()
+        km_tr = pipe_tr.drop_duplicates(["id_pipeline", "trecho"]).groupby("id_pipeline").size() if not pipe_tr.empty else pd.Series(dtype=int)
+        tp["Traçado no mapa"] = tp.id_pipeline.map(
+            lambda i: ("preliminar (OpenStreetMap)" if i.startswith("P-ARTESP") or i == "P-ANTT-POLOGO" else "SNV/DNIT")
+            if km_tr.get(i, 0) else "ainda sem traçado")
+        tp["Leilão"] = tp.data.map(lambda d: f"{d:%d/%m/%Y}" if pd.notna(d) else "sem data")
+        tp["Extensão (km)"] = pd.to_numeric(tp.extensao_km, errors="coerce")
+        st.dataframe(tp.rename(columns={"orgao": "Órgão", "lote": "Lote", "rodovias": "Rodovias", "ufs": "UF",
+                                        "status_rot": "Status", "situacao": "Situação", "url": "Fonte"})[
+            ["Status", "Órgão", "Lote", "Rodovias", "UF", "Extensão (km)", "Leilão", "Situação", "Traçado no mapa", "Fonte"]],
+            hide_index=True, width="stretch",
+            column_config={"Fonte": st.column_config.LinkColumn("Fonte", display_text="abrir"),
+                           "Extensão (km)": st.column_config.NumberColumn(format="%.1f")})
+        st.caption("Fontes: ANTT — Rodovias > Novos projetos de concessão (grupos 'Editais' e 'Estudos em andamento'; "
+                   "otimizações contratuais ficam fora) e SPI-SP — projetos qualificados do PPI-SP, eixo Rodovias "
+                   "(regulação ARTESP). Datas de leilão como publicadas pelos órgãos. Traçado: federais pelos pontos "
+                   "inicial e final de cada trecho na página da ANTT, cortados sobre o SNV do DNIT (quando a ANTT não "
+                   "publica o km, pelas descrições de local do SNV — cálculo próprio); Polo Goiânia (rodovias estaduais "
+                   "de GO) e Circuito das Águas (SP, sem km publicados) pelo OpenStreetMap, recortado na região do "
+                   "projeto e, no caso de SP, sem os trechos já concedidos — traçado preliminar, cálculo próprio. "
+                   "Critérios por trecho em geo/pipeline_trechos.csv.")
+        # alerta: a página da ANTT tem projeto novo (ou que mudou de grupo) e o cadastro ainda não acompanha
+        if pipe_mon.get("projetos"):
+            from urllib.parse import unquote as _unq
+            _cad_slug = {_unq(s_).strip(): st_ for s_, st_ in zip(pipe_cad.slug_antt, pipe_cad.status) if s_}
+            _novos = [v["nome"] for k, v in pipe_mon["projetos"].items() if k not in _cad_slug]
+            _mud = [v["nome"] for k, v in pipe_mon["projetos"].items() if k in _cad_slug and _cad_slug[k] != v["grupo"]]
+            _sairam = [n for k, n in zip(pipe_cad.slug_antt, pipe_cad.lote) if k and _unq(k).strip() not in pipe_mon["projetos"]]
+            if _novos or _mud or _sairam:
+                st.warning(f"Página da ANTT lida em {pipe_mon.get('lido_em', '?')} difere do cadastro do pipeline — "
+                           + "; ".join(x for x in [
+                               ("novos: " + ", ".join(_novos)) if _novos else "",
+                               ("mudaram de grupo (estudo ↔ edital): " + ", ".join(_mud)) if _mud else "",
+                               ("não aparecem mais em Editais/Estudos (leiloados?): " + ", ".join(_sairam)) if _sairam else ""]
+                               if x) + ". Atualizar geo/pipeline_leiloes.csv.")
 
     # ---- prazo das concessões dos grupos selecionados
     if f_gr and "situacao" in PRZ and PRZ.situacao.ne("").any():
