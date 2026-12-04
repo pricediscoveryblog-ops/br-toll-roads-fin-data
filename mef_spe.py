@@ -163,30 +163,46 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
 
     # ---------- box: capex esperado (MEF) para os próximos anos
     ult_dfp = int(pd.to_datetime(fa["dt_fim"]).dt.year.max()) if not fa.empty else idx.index[-1].year - 1
-    fut, resto, soma_n = capex_futuro(m, ser, idx, ult_dfp + 1)
-    acum = c[c["real_capex"].notna()]
-    gap = float((acum["mef_capex"] - acum["real_capex"]).sum()) if not acum.empty else np.nan
+    fut, resto, _ = capex_futuro(m, ser, idx, ult_dfp + 1, n=99)
+    acum = c[c["real_capex"].notna() & c["mef_capex"].notna()]
+    # diferença acumulada levada a preços de hoje (cada ano deflacionado pela média do IPCA do ano)
+    gap = float(((acum["mef_capex"] - acum["real_capex"]) / acum["defl"]).sum()) if not acum.empty else np.nan
     with st.container(border=True):
         st.markdown(f"**Capex esperado pelo MEF a partir de {ult_dfp + 1}** — R$ mi a preços de {ult_ipca} (IPCA)")
         if fut.empty:
             st.caption("O prazo do MEF termina antes deste período.")
         else:
-            k1, k2, k3 = st.columns([3, 1, 1])
-            fig = go.Figure(go.Bar(x=fut.index.astype(str), y=fut.values, marker_color=CORES["MEF"],
-                                   text=[_fmt(v) for v in fut.values], textposition="outside"))
-            fig.update_layout(height=230, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="R$ mi", showlegend=False)
-            k1.plotly_chart(fig, width="stretch")
-            k2.metric(f"Próximos {len(fut)} anos", f"R$ {_fmt(soma_n / 1e3, 2)} bi")
-            k2.metric("Até o fim do prazo", f"R$ {_fmt(resto / 1e3, 2)} bi")
+            b1, b2 = st.columns([1, 3])
+            opcoes = {f"próximos {h} anos": h for h in (5, 10, 15) if h < len(fut)}
+            opcoes["até o fim do prazo"] = len(fut)
+            h = opcoes[b1.selectbox("Horizonte", list(opcoes), key=f"mef_capex_h_{op}")]
+            f_h = fut.iloc[:h]
+            b1.metric(f"{f_h.index.min()}–{f_h.index.max()}", f"R$ {_fmt(f_h.sum() / 1e3, 2)} bi")
+            b1.metric("Até o fim do prazo", f"R$ {_fmt(resto / 1e3, 2)} bi")
             if pd.notna(gap):
-                k3.metric(f"MEF − realizado até {ult_dfp}", f"R$ {_fmt(gap)} mi",
-                          help="Capex acumulado do MEF (ajustado e nominal) menos o capex realizado (CVM) nos anos "
-                               "comparados. Positivo = obras do cronograma de referência ainda não executadas (atraso, "
-                               "reprogramação ou economia); negativo = execução acima do MEF (antecipação, obra nova ou custo).")
-            st.caption("Cronograma do MEF de referência (custo de construção/investimentos do estudo), sem deságio — o "
-                       "capex não muda com a tarifa ofertada. Convertido de ano de concessão para ano civil pela regra "
-                       "abaixo e levado da data-base ao último IPCA publicado; não inclui inflação futura nem reequilíbrios "
-                       "posteriores ao leilão. Cálculo próprio.")
+                b1.metric(f"MEF − realizado até {ult_dfp}", f"R$ {_fmt(gap)} mi",
+                          help="Capex acumulado do MEF (ajustado) menos o capex realizado (CVM) nos anos comparados, "
+                               f"tudo a preços de {ult_ipca}. Positivo = obras do cronograma de referência ainda não "
+                               "executadas (atraso, reprogramação ou economia), que podem se somar aos próximos anos; "
+                               "negativo = execução acima do MEF (antecipação, obra nova ou custo).")
+            ac = f_h.cumsum() / resto
+            fig = go.Figure([go.Bar(x=f_h.index.astype(str), y=f_h.values, name="Capex previsto (MEF)",
+                                    marker_color=CORES["MEF"], text=[_fmt(x) for x in f_h.values], textposition="outside"),
+                             go.Scatter(x=f_h.index.astype(str), y=ac.values, name="% acumulado do capex restante",
+                                        yaxis="y2", mode="lines+markers", line=dict(color=CORES["REAL"], width=2))])
+            fig.update_layout(height=320, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.15),
+                              yaxis=dict(title="R$ mi"),
+                              yaxis2=dict(overlaying="y", side="right", range=[0, 1.05], autorange=False,
+                                          tickformat=".0%", showgrid=False))
+            b2.plotly_chart(fig, width="stretch")
+            st.caption("Cronograma do MEF de referência (investimentos do estudo, inclui manutenção periódica), sem "
+                       "deságio — o capex não muda com a tarifa ofertada. Convertido de ano de concessão para ano civil "
+                       "pela regra explicada abaixo e levado da data-base ao último IPCA publicado; não inclui inflação "
+                       "futura nem aditivos/reequilíbrios posteriores ao leilão. É o cronograma do estudo, não o plano da "
+                       "concessionária. Cálculo próprio.")
+            if baixar:
+                baixar(pd.DataFrame({"ano": f_h.index, "capex_mef_rs_mi_" + ult_ipca.replace("/", "_"): f_h.round(1).values}),
+                       f"capex_previsto_mef_{op}")
 
     if c.empty:
         st.info("Sem anos civis com DFP ou tráfego completo e IPCA do ano inteiro dentro do prazo do MEF.")
