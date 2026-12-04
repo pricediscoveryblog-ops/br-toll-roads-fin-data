@@ -2004,8 +2004,17 @@ with aba_op:
                              go.Scatter(x=d.x, y=d.margem_ebitda_aj_pos_arrend, name="Margem pós-arrend.", mode="lines+markers", line=dict(width=3))])
             add_comp(fig, v_mg, pct_=True)
             k2.plotly_chart(layout(fig, f"Margens — medianas: {ROT_F[v_mg].lower()}", pct=True, x=True), width="stretch")
+            if "receita_construcao_estimada" in d and d["receita_construcao_estimada"].fillna(False).astype(bool).any():
+                est_ = d[d["receita_construcao_estimada"].fillna(False).astype(bool)]
+                st.warning("Receita de construção **estimada** (não identificada na DRE/DVA/DFC desta SPE) em: "
+                           + ", ".join(est_["x"].astype(str)) + ". Estimativa própria = capex da DFC × fator histórico "
+                           "(mediana de receita de construção ÷ capex nas SPEs em que ela é identificada).")
+            if "fonte_construcao" in d and d["fonte_construcao"].fillna("").str.contains("não estimada").any():
+                ne_ = d[d["fonte_construcao"].fillna("").str.contains("não estimada")]
+                st.caption("Sem construção identificada e sem estimativa (construção estimada ≥ 90% da receita, típico de "
+                           "pré-operação) — a receita pode conter construção em: " + ", ".join(ne_["x"].astype(str)) + ".")
             st.caption("Receita líquida ajustada = receita líquida sem receita de construção (ICPC 01; identificada na DRE, "
-                       "DVA ou DFC). EBITDA ajustado = EBIT + D&A − margem de construção + constituição da provisão de "
+                       "DVA ou DFC, ou estimada pelo capex quando não identificada). EBITDA ajustado = EBIT + D&A − margem de construção + constituição da provisão de "
                        "manutenção (ajuste não caixa da DFC; atualização monetária/AVP pura fica de fora por ser financeira). "
                        "Pós-arrendamento = − pagamentos de arrendamento (principal + juros) da DFC.")
             # receita e EBITDA normalizados (comparáveis entre SPEs de tamanhos diferentes)
