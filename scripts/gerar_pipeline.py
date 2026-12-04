@@ -11,6 +11,7 @@ Cadastro (curadoria, fontes públicas):
              final da ANTT (cálculo próprio).
   `osm`    = rodovias estaduais sem base oficial aberta com km (Polo Goiânia): vias do OpenStreetMap com a `ref` da
              rodovia, recortadas na caixa (bbox = lat_sul,lon_oeste,lat_norte,lon_leste) entre os pontos do projeto.
+  `concessao` = otimização contratual: copia o traçado do contrato vigente (coluna `rodovia` = id do cadastro).
   `osm-sp` = lote da ARTESP sem km publicados (Circuito das Águas): vias do OpenStreetMap com as refs citadas pela
              SPI dentro da caixa da região, descontados os trechos já concedidos no mapa (geo/tracados.geojson).
   Os traçados `osm`/`osm-sp` são preliminares e assim aparecem no app.
@@ -160,6 +161,21 @@ def main() -> None:
         f = feature(r.id_pipeline, f"BR-{br}", r.uf, ki, kf, linhas, f"{fonte_snv}; critério: {r.criterio}")
         f["properties"]["preliminar"] = False
         feats.append(f)
+    # otimizações contratuais: o traçado é o do contrato vigente (geo/tracados.geojson)
+    conc = tr[tr.base.eq("concessao")]
+    if len(conc):
+        try:
+            vig = json.loads(TRACADOS.read_text(encoding="utf-8"))["features"]
+        except Exception:  # noqa: BLE001
+            vig = []
+        for r in conc.itertuples():
+            achou = [f for f in vig if f["properties"]["id_concessao"] == r.rodovia]
+            if not achou:
+                log.append(f"sem traçado do contrato vigente: {r.id_pipeline} {r.rodovia}")
+            for f in achou:
+                p = dict(f["properties"], id_concessao=r.id_pipeline, preliminar=False,
+                         fonte=f"{f['properties'].get('fonte', '')}; critério: {r.criterio}")
+                feats.append({"type": "Feature", "properties": p, "geometry": f["geometry"]})
     if not args.sem_osm:
         osm = tr[tr.base.isin(["osm", "osm-sp"])]
         pedidos = [([x.strip() for x in r.rodovia.split("|")], bbox(r.bbox)) for r in osm.itertuples()]
