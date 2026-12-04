@@ -242,37 +242,42 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
         mapa = {"capex": "capex", "custos_operacionais": "opex", "outras_despesas": "opex", "seguros_garantias": "opex",
                 "receita_tarifaria_bruta": "receita", "receita_nao_tarifaria_bruta": "receita", "ebitda": "ebitda",
                 "veq_milhoes": "veq_milhoes", "da": "da_modelo", "ir_modelo_projeto": "ir_modelo"}
+        rec = m[m.serie.isin(["receita_tarifaria_bruta", "receita_nao_tarifaria_bruta", "receita_liquida"])].pivot_table(
+            index=["id_pipeline", "ano_concessao"], columns="serie", values="valor", aggfunc="sum").reset_index()
         m["serie_g"] = m.serie.map(mapa)
         m = m.dropna(subset=["serie_g"]).pivot_table(index=["id_pipeline", "db_mef", "ano_concessao"], columns="serie_g",
                                                      values="valor", aggfunc="sum").reset_index()
+        m = m.merge(rec, on=["id_pipeline", "ano_concessao"], how="left")
         m = m.merge(sel[["id_pipeline", "lote", "ano1", "prazo", "elegivel_sudam"]], on="id_pipeline")
         m["ano"] = m.ano1 + m.ano_concessao - 1
         m["L_db"] = m.db_mef.map(lambda d: nivel(pd.Period(d, freq="M")))
         m["L_ano"] = m.ano.map(niv_y)
         m["k_nom"] = m.L_ano / m.L_db                       # preços da data-base -> nominal do ano
-        for c in ("capex", "opex", "receita", "ebitda", "da_modelo", "ir_modelo", "veq_milhoes"):
+        for c in ("capex", "opex", "receita", "ebitda", "da_modelo", "ir_modelo", "veq_milhoes", "receita_tarifaria_bruta",
+                  "receita_nao_tarifaria_bruta", "receita_liquida"):
             if c not in m:
                 m[c] = np.nan
             if c != "veq_milhoes":
                 m[c + "_n"] = m[c] * m.k_nom
-        partes = []
-        for pid, g in m.sort_values("ano_concessao").groupby("id_pipeline"):
-            g = g.copy()
-            capn = g.capex_n.fillna(0).to_numpy()
-            n = len(g)
-            prazo = int(g.prazo.iloc[0]) if pd.notna(g.prazo.iloc[0]) else n
+        # cenário (widgets na seção do FCFF; lidos do session_state para valer já no cálculo)
+        des = float(st.session_state.get("pf_desagio", 0.0)) / 100
+        sob = float(st.session_state.get("pf_sobrecusto", 0.0)) / 100
+        # parcela da receita bruta que vira receita líquida (PIS/COFINS/ISS do próprio MEF); sem dado: 85,75%
+        bruta = m.receita_tarifaria_bruta.fillna(0) + m.receita_nao_tarifaria_bruta.fillna(0)
+        m["k_liq"] = (m.receita_liquida / bruta.where(bruta > 0)).clip(0.5, 1.0).fillna(0.8575)
+
+        def fluxo_ir(ebitda, capex, da_mod, prazo, a_ef, usar_modelo):
+            n = len(ebitda)
             fim = max(n, prazo)
-            da_est = np.zeros(n)
-            for i in range(n):  # capex do ano i amortizado em linha reta de i+1 até o fim do prazo
-                ini = min(i + 1, fim - 1)
-                anos_rest = fim - ini
-                for j in range(ini, min(fim, n)):
-                    da_est[j] += capn[i] / anos_rest
-            usar_modelo = fonte_da.startswith("Modelada") and g.da_modelo.notna().any()
-            g["da_n"] = g.da_modelo_n.fillna(0).to_numpy() if usar_modelo else da_est
-            g["da_fonte"] = "MEF" if usar_modelo else "estimada"
-            ebit = g.ebitda_n.fillna(0).to_numpy() - g.da_n.to_numpy()
-            a_ef = (0.25 * 0.25 + 0.09) if (sudam and g.elegivel_sudam.iloc[0]) else aliq
+            if usar_modelo:
+                da = da_mod
+            else:
+                da = np.zeros(n)
+                for i in range(n):  # capex do ano i amortizado em linha reta de i+1 até o fim do prazo
+                    ini = min(i + 1, fim - 1)
+                    for j in range(ini, min(fim, n)):
+                        da[j] += capex[i] / (fim - ini)
+            ebit = ebitda - da
             prej, irs = 0.0, []
             for e in ebit:  # compensação de prejuízo fiscal limitada a `trava` do lucro do ano
                 if e <= 0:
@@ -282,15 +287,34 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
                     comp = min(prej, trava * e)
                     prej -= comp
                     irs.append(a_ef * (e - comp))
-            g["ebit_n"] = ebit
-            g["ir_n"] = irs
-            g["fcff_n"] = g.ebitda_n.fillna(0) - g.ir_n - g.capex_n.fillna(0)
+            irs = np.array(irs)
+            return da, ebit, irs, ebitda - irs - capex
+
+        partes = []
+        for pid, g in m.sort_values("ano_concessao").groupby("id_pipeline"):
+            g = g.copy()
+            prazo = int(g.prazo.iloc[0]) if pd.notna(g.prazo.iloc[0]) else len(g)
+            usar_modelo = fonte_da.startswith("Modelada") and g.da_modelo.notna().any()
+            a_ef = (0.25 * 0.25 + 0.09) if (sudam and g.elegivel_sudam.iloc[0]) else aliq
+            ebitda0 = g.ebitda_n.fillna(0).to_numpy()
+            capex0 = g.capex_n.fillna(0).to_numpy()
+            da_mod = g.da_modelo_n.fillna(0).to_numpy()
+            _, _, ir_b, fcff_b = fluxo_ir(ebitda0, capex0, da_mod, prazo, a_ef, usar_modelo)
+            # cenário: deságio reduz a receita tarifária (e a líquida na proporção do MEF); sobrecusto aumenta o capex
+            # e, com ele, a D&A
+            ebitda_s = ebitda0 - des * g.receita_tarifaria_bruta_n.fillna(0).to_numpy() * g.k_liq.to_numpy()
+            capex_s = capex0 * (1 + sob)
+            da, ebit, ir, fcff = fluxo_ir(ebitda_s, capex_s, da_mod * (1 + sob), prazo, a_ef, usar_modelo)
+            g["ir_b_n"], g["fcff_b_n"] = ir_b, fcff_b
+            g["ebitda_s_n"], g["capex_s_n"], g["da_n"], g["ebit_n"], g["ir_n"], g["fcff_n"] = ebitda_s, capex_s, da, ebit, ir, fcff
+            g["da_fonte"] = "MEF" if usar_modelo else "estimada"
             g["aliq_ef"] = a_ef
             partes.append(g)
         fluxo = pd.concat(partes, ignore_index=True)
         # visão: nominal = como está; real = trazido para o nível de preços do ano-base
         k_vis = 1.0 if termos == "Nominal" else L_base / fluxo.L_ano
-        for c in ("capex", "opex", "receita", "ebitda", "da", "ir", "ebit", "fcff", "ir_modelo"):
+        for c in ("capex", "opex", "receita", "ebitda", "da", "ir", "ebit", "fcff", "ir_modelo", "ir_b", "fcff_b",
+                  "ebitda_s", "capex_s"):
             fluxo[c + "_v"] = fluxo[c + "_n"] * k_vis
         fluxo["peso"] = fluxo.id_pipeline.map(peso_proj).fillna(1)
 
@@ -389,12 +413,22 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
 
     # ---- fluxo de caixa do projeto e furo de caixa
     st.subheader("Fluxo de caixa livre do projeto (desalavancado) e furo de caixa — cálculo próprio")
-    fx = fluxo.assign(fcff_p=fluxo.fcff_v * fluxo.peso)
-    agg = fx.groupby("ano", as_index=False).agg(ebitda=("ebitda_v", "sum"), ir=("ir_v", "sum"), capex=("capex_v", "sum"),
-                                                fcff=("fcff_p", "sum"))
+    c1, c2 = st.columns(2)
+    c1.slider("Deságio na tarifa (%)", 0.0, 18.0, step=0.5, key="pf_desagio",
+              help="Reduz a receita tarifária bruta em todo o prazo (receita líquida na proporção do MEF). Limite de 18%.")
+    c2.slider("Sobrecusto de capex (%)", 0.0, 15.0, step=0.5, key="pf_sobrecusto",
+              help="Aumenta o capex de todos os anos (e a D&A junto). Limite de 15%.")
+    cenario = des > 0 or sob > 0
+    fx = fluxo.assign(fcff_p=fluxo.fcff_v * fluxo.peso, fcff_bp=fluxo.fcff_b_v * fluxo.peso)
+    agg = fx.groupby("ano", as_index=False).agg(fcff=("fcff_p", "sum"), fcff_b=("fcff_bp", "sum"))
     agg["acumulado"] = agg.fcff.cumsum()
+    agg["acumulado_b"] = agg.fcff_b.cumsum()
     fig2 = px.bar(agg, x="ano", y="fcff", labels={"ano": "", "fcff": un})
-    fig2.add_scatter(x=agg.ano, y=agg.acumulado, mode="lines", name="FCFF acumulado", line=dict(width=3))
+    fig2.add_scatter(x=agg.ano, y=agg.acumulado, mode="lines", line=dict(width=3),
+                     name="FCFF acumulado" + (f" (deságio {des:.1%}, sobrecusto {sob:.1%})".replace(".", ",") if cenario else ""))
+    if cenario:
+        fig2.add_scatter(x=agg.ano, y=agg.acumulado_b, mode="lines", name="FCFF acumulado — estudo (sem deságio/sobrecusto)",
+                         line=dict(width=2, dash="dash", color="#9E9E9E"))
     fig2.update_layout(title=f"FCFF anual e acumulado — {len(fx.id_pipeline.unique())} projeto(s) com MEF — {un}",
                        height=420, legend=dict(orientation="h", y=-0.2))
     st.plotly_chart(fig2, width="stretch")
@@ -418,10 +452,13 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
     linhas = []
     for pid, g in fluxo.sort_values("ano").groupby("id_pipeline"):
         cum = (g.fcff_v * g.peso).cumsum().to_numpy()
+        cum_b = (g.fcff_b_v * g.peso).cumsum().to_numpy()
         i_min = int(np.argmin(cum))
         pos = np.where((cum >= 0) & (np.arange(len(cum)) > i_min))[0]
         fcff_real_db = (g.fcff_n / g.k_nom).to_numpy()  # FCFF a preços da data-base -> TIR real comparável ao estudo
         linhas.append({"Projeto": g.lote.iloc[0], "Furo máximo (R$ bi)": -min(0.0, cum[i_min]) / 1000,
+                       "Furo do estudo (R$ bi)": -min(0.0, cum_b.min()) / 1000,
+                       "Δ furo (R$ bi)": (-min(0.0, cum[i_min]) + min(0.0, cum_b.min())) / 1000,
                        "Ano do furo máximo": int(g.ano.iloc[i_min]) if cum[i_min] < 0 else None,
                        "Anos com FCFF < 0": int((g.fcff_v < 0).sum()),
                        "Payback (ano civil)": int(g.ano.iloc[pos[0]]) if len(pos) else None,
@@ -429,21 +466,30 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
                        "IR do MEF (R$ bi)": (g.ir_modelo_v * g.peso).sum() / 1000 if g.ir_modelo.notna().any() else np.nan,
                        "Alíquota efetiva (%)": g.aliq_ef.iloc[0] * 100, "D&A": g.da_fonte.iloc[0],
                        "TIR real do FCFF (%)": irr(fcff_real_db) * 100,
+                       "TIR real sem deságio/sobrecusto (%)": irr((g.fcff_b_n / g.k_nom).to_numpy()) * 100,
                        "TIR nominal do FCFF (%)": irr(g.fcff_n.to_numpy()) * 100,
                        "TIR do estudo (%)": float(sel.loc[sel.id_pipeline == pid, "tir"].iloc[0]) * 100
                        if pd.notna(sel.loc[sel.id_pipeline == pid, "tir"].iloc[0]) else np.nan})
     cum_t = agg.acumulado.to_numpy()
     i_t = int(np.argmin(cum_t))
     pos_t = np.where((cum_t >= 0) & (np.arange(len(cum_t)) > i_t))[0]
+    cum_tb = agg.acumulado_b.to_numpy()
     linhas.append({"Projeto": "TOTAL (projetos filtrados com MEF)", "Furo máximo (R$ bi)": -min(0.0, cum_t[i_t]) / 1000,
+                   "Furo do estudo (R$ bi)": -min(0.0, cum_tb.min()) / 1000,
+                   "Δ furo (R$ bi)": (-min(0.0, cum_t[i_t]) + min(0.0, cum_tb.min())) / 1000,
                    "Ano do furo máximo": int(agg.ano.iloc[i_t]) if cum_t[i_t] < 0 else None,
                    "Payback (ano civil)": int(agg.ano.iloc[pos_t[0]]) if len(pos_t) else None,
                    "IR/CSLL no prazo (R$ bi)": (fx.ir_v * fx.peso).sum() / 1000})
     tf = pd.DataFrame(linhas)
+    if not cenario:
+        tf = tf.drop(columns=["Furo do estudo (R$ bi)", "Δ furo (R$ bi)", "TIR real sem deságio/sobrecusto (%)"])
     st.dataframe(tf, hide_index=True, width="stretch",
                  column_config={c: st.column_config.NumberColumn(format="%.2f") for c in tf.columns
                                 if c.endswith("(R$ bi)") or c.endswith("(%)")})
-    st.caption("Cálculo próprio a partir do MEF: FCFF = EBITDA − IR/CSLL desalavancado − capex (capital de giro "
+    st.caption(("Cenário: deságio sobre a tarifa do estudo (o edital usa a tarifa-teto; o lance reduz a receita "
+                "tarifária em todo o prazo, sem reequilíbrio) e sobrecusto sobre todo o capex, com a D&A acompanhando. "
+                "O IR é recalculado. " if cenario else "")
+               + "Cálculo próprio a partir do MEF: FCFF = EBITDA − IR/CSLL desalavancado − capex (capital de giro "
                "desprezado). IR/CSLL calculado em termos nominais sobre EBIT = EBITDA − D&A, com compensação de prejuízo "
                f"fiscal limitada a {trava:.0%} do lucro do ano, e depois levado para a base escolhida. Furo de caixa = "
                "menor valor do FCFF acumulado (sem desconto) — o quanto de capital próprio + dívida o projeto precisa "
@@ -459,7 +505,7 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
     for pid, g in fluxo.sort_values("ano").groupby("id_pipeline"):
         cum = g.fcff_v.cumsum().to_numpy()
         fim_ciclo[pid] = int(g.ano.iloc[int(np.argmin(cum))])
-    ciclo = fluxo[fluxo.ano <= fluxo.id_pipeline.map(fim_ciclo)].assign(capex_p=lambda x: x.capex_v * x.peso)
+    ciclo = fluxo[fluxo.ano <= fluxo.id_pipeline.map(fim_ciclo)].assign(capex_p=lambda x: x.capex_s_v * x.peso)
     opc_ciclo = ["Conjunto filtrado (soma dos projetos com MEF)"] + sorted(ciclo.lote.unique())
     escolha = st.selectbox("Ciclo de investimento de", opc_ciclo, key="pf_ciclo")
     cc = ciclo if escolha == opc_ciclo[0] else ciclo[ciclo.lote == escolha]
@@ -479,7 +525,7 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
                       tickvals=[0, 25, 50, 75, 100], ticktext=["0%", "25%", "50%", "75%", "100%"], showgrid=False,
                       rangemode="tozero", secondary_y=True)
     st.plotly_chart(fig3, width="stretch")
-    cap_total = (fluxo.capex_v * fluxo.peso)[fluxo.id_pipeline.isin(cc.id_pipeline.unique())].sum()
+    cap_total = (fluxo.capex_s_v * fluxo.peso)[fluxo.id_pipeline.isin(cc.id_pipeline.unique())].sum()
     resumo_ciclo = ", ".join(f"{fluxo.loc[fluxo.id_pipeline == i, 'lote'].iloc[0]}: {int(fluxo.loc[fluxo.id_pipeline == i, 'ano'].min())}–{a}"
                              for i, a in fim_ciclo.items() if i in set(cc.id_pipeline))
     st.caption(
