@@ -1179,6 +1179,10 @@ with aba_mapa:
     c[2].metric("Grupos", sel.grupo.nunique())
     c[3].metric("Mês de referência do tráfego", REF.strftime("%m/%Y"),
                 f"último publicado {traf_total.mes.max():%m/%Y}", delta_color="off")
+    try:   # capex a realizar (MEF ANTT identificado) por grupo; com grupo filtrado, por SPE
+        mef_spe.box_grupos(st, sel, pasta_macro(), f_gr, COR_GRUPO)
+    except Exception as e_:  # noqa: BLE001
+        st.caption(f"Compromissos de capex (MEF) indisponíveis ({e_}).")
     pr = ler("pracas_antt")
     pontos = []
     ltm_praca = traf[traf.mes > REF - pd.DateOffset(months=12)].groupby(["id_concessao", "praca"]).veic_eq.sum()
@@ -2428,6 +2432,10 @@ with aba_op:
             mef_spe.secao(st, op, nomes.get(op, op), fin, pasta_macro(), baixar_botao, traf_total)
         except Exception as e_:  # noqa: BLE001
             st.caption(f"Comparação com o MEF indisponível ({e_}).")
+    try:   # compromisso de capex desta SPE x total identificado do grupo (MEF ANTT)
+        mef_spe.participacao_grupo(st, op, cad, pasta_macro())
+    except Exception as e_:  # noqa: BLE001
+        st.caption(f"Compromisso de capex no grupo indisponível ({e_}).")
 
     # ---- tempo restante da SPE x demais SPEs do grupo (média simples e ponderada pelo EBITDA)
     if pz_op is not None and str(pz_op.get("situacao", "") or "") and info["grupo"] != SEM_GRUPO:

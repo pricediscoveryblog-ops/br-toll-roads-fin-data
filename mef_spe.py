@@ -139,6 +139,21 @@ def _fmt(x: float, nd: int = 0) -> str:
     return "—" if pd.isna(x) else f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def _ok(x) -> bool:
+    return isinstance(x, str) and x.strip() != "" and x.lower() != "nan"
+
+
+def _txt_assin(m) -> str:
+    return f" (contrato assinado em {pd.Timestamp(m['assinatura']):%d/%m/%Y})" if _ok(m.get("assinatura")) else ""
+
+
+def _txt_ini_modelo(m) -> str:
+    if not _ok(m.get("inicio_modelo")):
+        return ""
+    return (f" O próprio modelo do leilão supunha início em {pd.Timestamp(m['inicio_modelo']):%m/%Y}; "
+            "a comparação usa a data real.")
+
+
 def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None, traf: pd.DataFrame | None = None) -> None:
     meta, ser = carregar()
     st.markdown("### Realizado × estudo (MEF do leilão)")
@@ -163,12 +178,13 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
 
     # ---------- box: capex esperado (MEF) para os próximos anos
     ult_dfp = int(pd.to_datetime(fa["dt_fim"]).dt.year.max()) if not fa.empty else idx.index[-1].year - 1
-    fut, resto, _ = capex_futuro(m, ser, idx, ult_dfp + 1, n=99)
+    ano_ini = idx.index[-1].year   # mesmo corte da visão por grupo: ano do último IPCA publicado
+    fut, resto, _ = capex_futuro(m, ser, idx, ano_ini, n=99)
     acum = c[c["real_capex"].notna() & c["mef_capex"].notna()]
     # diferença acumulada levada a preços de hoje (cada ano deflacionado pela média do IPCA do ano)
     gap = float(((acum["mef_capex"] - acum["real_capex"]) / acum["defl"]).sum()) if not acum.empty else np.nan
     with st.container(border=True):
-        st.markdown(f"**Capex esperado pelo MEF a partir de {ult_dfp + 1}** — R$ mi a preços de {ult_ipca} (IPCA)")
+        st.markdown(f"**Capex esperado pelo MEF a partir de {ano_ini}** — R$ mi a preços de {ult_ipca} (IPCA)")
         if fut.empty:
             st.caption("O prazo do MEF termina antes deste período.")
         else:
@@ -215,7 +231,8 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
         for col in ("mef_rec", "real_rec", "mef_ebitda", "real_ebitda", "mef_capex", "real_capex"):
             v[col] = c[col] / c["defl"]
     x = v.index.astype(str)
-    linhas = [("rec", "ebitda"), ("capex", "veq")]
+    tem_veq = bool(v["mef_veq"].fillna(0).abs().sum() > 0)
+    linhas = [("rec", "ebitda"), ("capex", "veq") if tem_veq else ("capex",)]
     for par in linhas:
         cols = st.columns(2)
         for i, ind in enumerate(par):
@@ -232,7 +249,7 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
                               legend=dict(orientation="h", yanchor="bottom", y=-0.25, x=0))
             cols[i].plotly_chart(fig, width="stretch")
     tab = pd.DataFrame({"Ano civil": v.index.astype(str), "Meses de contrato": v["meses_contrato"].astype(int)})
-    for ind, rot in (("rec", "Receita"), ("ebitda", "EBITDA"), ("capex", "Capex"), ("veq", "VEQ (mi)")):
+    for ind, rot in (("rec", "Receita"), ("ebitda", "EBITDA"), ("capex", "Capex"), ("veq", "VEQ (mi)"))[:4 if tem_veq else 3]:
         tab[f"{rot} MEF"] = v[f"mef_{ind}"].round(1).to_numpy()
         tab[f"{rot} real."] = v[f"real_{ind}"].round(1).to_numpy()
         base_ = v[f"mef_{ind}"].where(v[f"mef_{ind}"] >= 1)   # Δ% só com MEF positivo e relevante
@@ -245,8 +262,7 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
     with st.expander("Como o ano de concessão do edital vira ano civil", expanded=False):
         st.markdown(
             f"- O MEF projeta tudo por **ano de concessão** (ano 1, ano 2, …). Aqui o ano 1 começa em **{ini:%d/%m/%Y}**, a "
-            f"data de assunção da ficha da ANTT (contrato assinado em {pd.Timestamp(m['assinatura']):%d/%m/%Y}). O próprio "
-            f"modelo do leilão supunha início em {pd.Timestamp(m['inicio_modelo']):%m/%Y}; a comparação usa a data real.\n"
+            f"data de assunção da ficha da ANTT{_txt_assin(m)}.{_txt_ini_modelo(m)}\n"
             "- Cada ano de concessão é dividido em **12 meses iguais** (1/12 do valor anual por mês, sem sazonalidade). "
             "Cada mês entra no **ano civil** em que começa. Um ano civil soma, portanto, o fim de um ano de concessão e o "
             "começo do seguinte, como na tabela abaixo.\n"
@@ -260,8 +276,121 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
         st.dataframe(mapa_anos(m["inicio_contrato"], [int(a) for a in v.index]), hide_index=True, width="stretch")
     st.caption(
         "Cálculo próprio. MEF: modelo econômico-financeiro de referência do leilão (fonte: " + str(m["fonte"]) + "; "
-        + str(m["fonte_veq"]) + "). Realizado: DFP da CVM — receita líquida sem construção, EBITDA ajustado (+ constituição "
+        + (str(m["fonte_veq"]) if _ok(m.get("fonte_veq")) else "VEQ não extraído deste MEF") + "). Realizado: DFP da CVM — receita líquida sem construção, EBITDA ajustado (+ constituição "
         "da provisão de manutenção, porque o MEF trata manutenção como capex), capex = capex da DFC + pagamento da provisão "
         "de manutenção — e tráfego da ANTT (veículos equivalentes, soma das praças; só anos civis com 12 meses publicados). "
         "O MEF de referência não é o plano de negócios do vencedor; diferença de capex pode ser cronograma, obra nova por "
         "reequilíbrio ou custo.")
+
+
+# ------------------------------------------------------------------ compromisso de capex (MEF ANTT identificado)
+AVISO_COMPROMISSO = (
+    "Só entram contratos **da ANTT** para os quais foi identificado o MEF/EVTEA público do leilão (ou da otimização) "
+    "— SPEs: {lista}. Ficam de fora concessões estaduais (ARTESP, Artemig, AGEMS, AGERGS etc.) e contratos ANTT sem "
+    "modelo público localizado, então o total do grupo está **subestimado**. Capex = cronograma do MEF de referência "
+    "(sem aditivos, reequilíbrios nem atrasos), do ano {ano} até o fim do prazo, a preços de {mes} (IPCA). Cálculo próprio.")
+
+
+def compromissos(pasta_m: Path, ano_ini: int | None = None) -> tuple[pd.DataFrame, str, int]:
+    """Capex do MEF a realizar por SPE, de ano_ini (padrão: ano do último IPCA) ao fim do prazo, a preços de hoje."""
+    meta, ser = carregar()
+    if meta.empty:
+        return pd.DataFrame(), "", 0
+    idx = indice(pasta_m)
+    ano = ano_ini or idx.index[-1].year
+    lin = []
+    for _, m in meta.iterrows():
+        try:
+            g = mef_civil(m, ser, idx)
+        except Exception:  # noqa: BLE001
+            continue
+        base = idx.get(pd.Period(m["data_base"], "M"), np.nan)
+        k = float(idx.iloc[-1]) / base
+        fut = g.loc[g.index >= ano, "capex"] * k
+        lin.append({"id": m["id"], "capex_restante": float(fut.sum()), "capex_5a": float(fut.head(5).sum()),
+                    "ano_fim": int(g.index.max()), "pico": int(fut.idxmax()) if len(fut) and fut.max() > 0 else None})
+    return pd.DataFrame(lin), idx.index[-1].strftime("%m/%Y"), ano
+
+
+def box_grupos(st, sel: pd.DataFrame, pasta_m: Path, grupos_filtro: list, cores: dict | None = None) -> None:
+    """Visão geral: capex a realizar por grupo (sem filtro de grupo) ou por SPE dos grupos filtrados."""
+    comp, mes, ano = compromissos(pasta_m)
+    if comp.empty:
+        return
+    d = sel[["id", "nome", "grupo"]].merge(comp, on="id")
+    with st.container(border=True):
+        st.markdown(f"**Capex a realizar nos contratos ANTT com MEF identificado** — R$ bi a preços de {mes}, de {ano} "
+                    "até o fim de cada prazo")
+        if d.empty:
+            st.caption("Nenhuma SPE do filtro tem MEF identificado.")
+        else:
+            cores = cores or {}
+            if grupos_filtro:
+                t = d.sort_values("capex_restante", ascending=False)
+                tot = t["capex_restante"].sum()
+                k1, k2 = st.columns([1, 3])
+                k1.metric("Total do(s) grupo(s) selecionado(s)", f"R$ {tot / 1e3:,.2f} bi".replace(",", "X").replace(".", ",").replace("X", "."))
+                k1.metric("Próximos 5 anos", f"R$ {t['capex_5a'].sum() / 1e3:,.2f} bi".replace(",", "X").replace(".", ",").replace("X", "."))
+                fig = go.Figure(go.Bar(y=t["nome"], x=t["capex_restante"] / 1e3, orientation="h",
+                                       marker_color=[cores.get(g, "#7FB3D5") for g in t["grupo"]],
+                                       text=[f"{v / 1e3:.2f} ({v / tot:.0%})" for v in t["capex_restante"]], textposition="outside",
+                                       customdata=np.stack([t["grupo"], t["capex_5a"] / 1e3], axis=1),
+                                       hovertemplate="%{y} · %{customdata[0]}<br>restante: R$ %{x:.2f} bi<br>próx. 5 anos: R$ %{customdata[1]:.2f} bi<extra></extra>"))
+                fig.update_layout(height=max(220, 45 * len(t) + 80), margin=dict(l=10, r=40, t=10, b=10),
+                                  xaxis_title="R$ bi", yaxis=dict(autorange="reversed"))
+                k2.plotly_chart(fig, width="stretch")
+                tab = t.assign(**{"Capex restante (R$ bi)": (t["capex_restante"] / 1e3).round(2),
+                                  "Próx. 5 anos (R$ bi)": (t["capex_5a"] / 1e3).round(2),
+                                  "% do grupo": (t["capex_restante"] / tot * 100).round(1)})
+                st.dataframe(tab[["nome", "grupo", "Capex restante (R$ bi)", "Próx. 5 anos (R$ bi)", "% do grupo", "ano_fim"]]
+                             .rename(columns={"nome": "SPE", "grupo": "Grupo", "ano_fim": "Fim do prazo"}),
+                             hide_index=True, width="stretch")
+            else:
+                g = d.groupby("grupo", dropna=False).agg(spes=("id", "size"), restante=("capex_restante", "sum"),
+                                                         cinco=("capex_5a", "sum")).reset_index()
+                g["grupo"] = g["grupo"].fillna("Sem grupo").replace("", "Sem grupo")
+                g = g.sort_values("restante", ascending=False)
+                k1, k2 = st.columns([1, 3])
+                k1.metric("Total no filtro", f"R$ {g['restante'].sum() / 1e3:,.1f} bi".replace(",", "X").replace(".", ",").replace("X", "."))
+                k1.metric("SPEs com MEF", int(g["spes"].sum()))
+                k1.caption("Selecione um grupo na barra lateral para ver o compromisso por SPE.")
+                fig = go.Figure(go.Bar(y=g["grupo"], x=g["restante"] / 1e3, orientation="h",
+                                       marker_color=[cores.get(x, "#7FB3D5") for x in g["grupo"]],
+                                       text=[f"{v / 1e3:.1f}" for v in g["restante"]], textposition="outside",
+                                       customdata=np.stack([g["spes"], g["cinco"] / 1e3], axis=1),
+                                       hovertemplate="%{y}<br>restante: R$ %{x:.2f} bi · %{customdata[0]} SPE(s)<br>"
+                                                     "próx. 5 anos: R$ %{customdata[1]:.2f} bi<extra></extra>"))
+                fig.update_layout(height=max(220, 40 * len(g) + 80), margin=dict(l=10, r=40, t=10, b=10),
+                                  xaxis_title="R$ bi", yaxis=dict(autorange="reversed"))
+                k2.plotly_chart(fig, width="stretch")
+        st.caption(AVISO_COMPROMISSO.format(lista=", ".join(sorted(sel.loc[sel.id.isin(comp.id), "nome"])) or "nenhuma",
+                                            ano=ano, mes=mes))
+
+
+def participacao_grupo(st, op: str, cad: pd.DataFrame, pasta_m: Path) -> None:
+    """Operacional por SPE: compromisso de capex da SPE vs o total identificado do grupo."""
+    comp, mes, ano = compromissos(pasta_m)
+    if comp.empty or op not in set(comp["id"]):
+        return
+    c = cad[["id", "nome", "grupo"]].merge(comp, on="id")
+    grupo = c.loc[c.id == op, "grupo"].iloc[0]
+    if pd.isna(grupo) or not str(grupo).strip():
+        st.caption("Compromisso de capex (MEF ANTT) desta SPE não comparado a grupo: SPE sem grupo controlador no cadastro.")
+        return
+    gc = c[c.grupo == grupo].sort_values("capex_restante", ascending=False)
+    tot = gc["capex_restante"].sum()
+    este = float(gc.loc[gc.id == op, "capex_restante"].iloc[0])
+    with st.container(border=True):
+        st.markdown(f"**Compromisso de capex desta SPE no grupo {grupo}** — R$ bi a preços de {mes}, de {ano} ao fim do prazo")
+        k1, k2 = st.columns([1, 2])
+        k1.metric("Esta SPE", f"R$ {este / 1e3:,.2f} bi".replace(",", "X").replace(".", ",").replace("X", "."),
+                  f"{este / tot:.0%} do identificado no grupo" if tot else None, delta_color="off")
+        k1.metric(f"Total identificado do grupo ({len(gc)} SPE)", f"R$ {tot / 1e3:,.2f} bi".replace(",", "X").replace(".", ",").replace("X", "."))
+        fig = go.Figure(go.Bar(y=gc["nome"], x=gc["capex_restante"] / 1e3, orientation="h",
+                               marker_color=["#E4007C" if i == op else "#7FB3D5" for i in gc["id"]],
+                               text=[f"{v / 1e3:.2f} ({v / tot:.0%})" for v in gc["capex_restante"]], textposition="outside"))
+        fig.update_layout(height=max(180, 40 * len(gc) + 60), margin=dict(l=10, r=40, t=10, b=10), xaxis_title="R$ bi",
+                          yaxis=dict(autorange="reversed"))
+        k2.plotly_chart(fig, width="stretch")
+        st.caption(AVISO_COMPROMISSO.format(lista=", ".join(sorted(c["nome"])), ano=ano, mes=mes)
+                   + f" O total do grupo considera só as SPEs do {grupo} listadas acima.")
