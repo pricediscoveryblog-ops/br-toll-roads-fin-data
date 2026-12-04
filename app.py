@@ -120,6 +120,7 @@ BASE = os.environ.get("DADOS_BASE", RAW + "coletor-concessoes/dados/")
 BASE_FIN = os.environ.get("DADOS_FIN", RAW + "coletor-concessoes/dados-financeiro/")
 BASE_CAD = os.environ.get("DADOS_CAD", RAW + "coletor-concessoes/main/cadastro/")
 BASE_PDS = os.environ.get("DADOS_PDS", RAW + "universo-setorial/main/saidas/")
+BASE_SOB = os.environ.get("DADOS_SOB", RAW + "coletor-concessoes/dados-soberano/")
 REGIOES = {"N": "Norte", "NE": "Nordeste", "CO": "Centro-Oeste", "SE": "Sudeste", "S": "Sul"}
 REGIAO_POR_UF = {"AC": "N", "AM": "N", "AP": "N", "PA": "N", "RO": "N", "RR": "N", "TO": "N", "AL": "NE", "BA": "NE",
                  "CE": "NE", "MA": "NE", "PB": "NE", "PE": "NE", "PI": "NE", "RN": "NE", "SE": "NE", "DF": "CO",
@@ -147,6 +148,15 @@ def ler(nome: str) -> pd.DataFrame:
 @st.cache_data(ttl=TTL, show_spinner="Carregando dados financeiros…")
 def ler_fin(nome: str) -> pd.DataFrame:
     return _ler_arquivo(BASE_FIN + nome + ".parquet", "parquet")
+
+
+@st.cache_data(ttl=TTL, show_spinner=False)
+def ler_soberano() -> pd.DataFrame:
+    """Taxas diárias do Tesouro Direto (NTN-B/NTN-B Principal = IPCA; LTN/NTN-F = PRÉ) desde 2004 — coletor-concessoes."""
+    s = _ler_arquivo(BASE_SOB + "soberano_td.parquet", "parquet")
+    if not s.empty:
+        s["data"], s["vencimento"] = pd.to_datetime(s["data"]), pd.to_datetime(s["vencimento"])
+    return s
 
 
 @st.cache_data(ttl=TTL)
@@ -617,7 +627,37 @@ def rotulo_remuneracao(r) -> str:
     return ind or "-"
 
 
-def custo_debentures(dd: pd.DataFrame, pj: pd.DataFrame) -> pd.DataFrame:
+def soberano_na_emissao(d: pd.DataFrame, sob: pd.DataFrame | None) -> pd.DataFrame:
+    """Soberano na data de emissão de cada debênture (IPCA+: taxa real das NTN-B; prefixada: LTN/NTN-F), interpolado
+    linearmente no prazo original da debênture (vencimento − emissão) entre os títulos do Tesouro Direto daquele dia
+    (taxa constante fora da faixa de vencimentos). Usa o último dia com taxa até a data de emissão (máx. 10 dias antes)."""
+    out = pd.DataFrame({"prazo_emissao_anos": np.nan, "data_soberano_emissao": pd.NaT, "soberano_emissao": np.nan},
+                       index=d.index)
+    emis = pd.to_datetime(d.get("data_emissao"), errors="coerce") if "data_emissao" in d else pd.Series(pd.NaT, index=d.index)
+    out["prazo_emissao_anos"] = (d["vencimento"] - emis).dt.days / 365.25
+    if sob is None or sob.empty:
+        return out
+    for cl in ("IPCA", "PRÉ"):
+        s = sob[sob["classe"] == cl]
+        if s.empty:
+            continue
+        por_dia = {k: g for k, g in s.groupby("data")}
+        dias = np.array(sorted(por_dia), dtype="datetime64[ns]")
+        for i in d.index[(d["classe"] == cl) & emis.notna() & (out["prazo_emissao_anos"] > 0)]:
+            de = np.datetime64(emis[i], "ns")
+            j = np.searchsorted(dias, de, side="right") - 1
+            if j < 0 or (de - dias[j]) > np.timedelta64(10, "D"):
+                continue
+            g = por_dia[pd.Timestamp(dias[j])]
+            t = ((g["vencimento"] - pd.Timestamp(dias[j])).dt.days / 365.25).to_numpy(float)
+            y = g["taxa"].to_numpy(float)
+            o = np.argsort(t)
+            out.at[i, "soberano_emissao"] = float(np.interp(out.at[i, "prazo_emissao_anos"], t[o], y[o]))
+            out.at[i, "data_soberano_emissao"] = pd.Timestamp(dias[j])
+    return out
+
+
+def custo_debentures(dd: pd.DataFrame, pj: pd.DataFrame, sob_hist: pd.DataFrame | None = None) -> pd.DataFrame:
     """Custo contratado (emissão) e de mercado (taxa indicativa ANBIMA) de cada debênture e o soberano no mesmo
     prazo (ETTJ ANBIMA). Mesma convenção do Price Discovery Scanning (CDI: spread sobre o CDI; IPCA: taxa real;
     PRÉ: nominal). nominal_* = custo nominal equivalente com a curva de hoje."""
@@ -658,6 +698,11 @@ def custo_debentures(dd: pd.DataFrame, pj: pd.DataFrame) -> pd.DataFrame:
     d["spread_mercado"] = (d["taxa_mercado"] - sob).where(~eh_cdi, d["taxa_mercado"])
     d["spread_emissao"] = (d["taxa_contratada"] - sob).where(~eh_cdi, d["taxa_contratada"])
     d["taxa_suspeita"] = cl.isin(["IPCA", "PRÉ"]) & ((d["spread_emissao"] < -5) | (d["taxa_contratada"] < 0))
+    # spread na emissão: mesma taxa da escritura contra o soberano da DATA DE EMISSÃO (Tesouro Direto), no prazo original
+    se = soberano_na_emissao(d, sob_hist)
+    d["prazo_emissao_anos"], d["data_soberano_emissao"], d["soberano_emissao"] = (
+        se["prazo_emissao_anos"], se["data_soberano_emissao"], se["soberano_emissao"])
+    d["spread_na_emissao"] = (d["taxa_contratada"] - d["soberano_emissao"]).where(~eh_cdi, d["taxa_contratada"])
 
     def nominal(taxa):
         s = pd.Series(np.nan, index=d.index)
@@ -691,7 +736,11 @@ def resumo_custo(d: pd.DataFrame) -> pd.DataFrame:
                        "Saldo (R$ mm)": g["saldo_rs_mm"].sum(), "Prazo médio (anos)": media_pond(g["prazo_anos"], g["saldo_rs_mm"]),
                        "Emissão (% a.a., conv. do índice)": np.nan if c == "Total" else media_pond(ok["taxa_contratada"], ok["saldo_rs_mm"]),
                        "Mercado (% a.a., conv. do índice)": np.nan if c == "Total" else media_pond(m["taxa_mercado"], m["saldo_rs_mm"]),
-                       "Spread emissão s/ soberano (p.p.)": np.nan if c == "Total" else media_pond(ok["spread_emissao"], ok["saldo_rs_mm"]),
+                       "Spread emissão s/ soberano atual (p.p.)": np.nan if c == "Total" else media_pond(ok["spread_emissao"], ok["saldo_rs_mm"]),
+                       "Spread emissão s/ soberano na emissão (p.p.)": np.nan if c == "Total" else media_pond(ok["spread_na_emissao"], ok["saldo_rs_mm"]),
+                       "% do saldo com soberano na emissão": np.nan if c in ("Total", "CDI") else (
+                           ok.loc[ok["spread_na_emissao"].notna(), "saldo_rs_mm"].sum() / ok["saldo_rs_mm"].sum()
+                           if ok["saldo_rs_mm"].sum() else np.nan),
                        "Spread mercado s/ soberano (p.p.)": np.nan if c == "Total" else media_pond(m["spread_mercado"], m["saldo_rs_mm"]),
                        "Custo nominal emissão (% a.a.)": media_pond(ok["nominal_emissao"], ok["saldo_rs_mm"]),
                        "Custo nominal mercado (% a.a.)": media_pond(m["nominal_mercado"], m["saldo_rs_mm"]),
@@ -1069,6 +1118,7 @@ st.title("BR Toll Roads Fin Data")
 aba_mapa, aba_op, aba_comp, aba_jur, aba_mac, aba_met = st.tabs(
     ["Visão geral e mapa", "Operacional por SPE", "Comparar SPEs", "Juros (ETTJ)", "Macro (inflação, PIB, câmbio)", "Metodologia"])
 pj = carregar_juros()
+sob_td = ler_soberano()
 
 
 def fin_filtrado(ids, tipo="anual") -> pd.DataFrame:
@@ -1398,7 +1448,7 @@ with aba_mapa:
     if deb_f.empty:
         cA.info("Sem debêntures das SPEs no filtro na base disponível.")
     else:
-        cd = custo_debentures(deb_f, pj)
+        cd = custo_debentures(deb_f, pj, sob_td)
         r = resumo_custo(cd)
         cA.markdown(f"**Debêntures das SPEs** — fonte: {fonte_deb}; ponderado pelo saldo (cálculo próprio)")
         cA.dataframe(r.round(2), hide_index=True, width="stretch")
@@ -1408,8 +1458,10 @@ with aba_mapa:
         cB.metric("Spread emissão s/ pré soberano", f"{tot['Spread nominal emissão s/ pré (p.p.)']:.2f} p.p.")
         cB.metric("Spread mercado s/ pré soberano", f"{tot['Spread nominal mercado s/ pré (p.p.)']:.2f} p.p.")
     st.caption("Emissão = remuneração da escritura (custo vigente da dívida existente); mercado = taxa indicativa ANBIMA "
-               "(custo de refinanciar hoje). Soberano = ETTJ ANBIMA no prazo (duration): real para IPCA+, pré para "
-               "prefixadas; no CDI+ o spread é o próprio spread sobre o CDI. Nominal = custo equivalente com a curva de hoje.")
+               "(custo de refinanciar hoje). Soberano atual = ETTJ ANBIMA de hoje no prazo (duration): real para IPCA+, pré "
+               "para prefixadas; no CDI+ o spread é o próprio spread sobre o CDI. Soberano na emissão = Tesouro Direto "
+               "(NTN-B; LTN/NTN-F) na data de emissão, interpolado no prazo original da debênture — mede o prêmio de crédito "
+               "pago quando a dívida foi contratada. Nominal = custo equivalente com a curva de hoje.")
 
     cols = ["nome", "agencia", "uf_principal", "regiao_nome", "grupo", "grupo_fonte", "km_cadastro", "modalidade", "lote_obs", "obs"]
     with st.expander("Cadastro das SPEs no filtro"):
@@ -1992,19 +2044,35 @@ with aba_op:
                        "escolhida no painel, para o prazo selecionado. Cálculo próprio sobre a CVM.")
             deb_o = deb[deb["id"] == op] if not deb.empty else pd.DataFrame()
             if len(deb_o):
-                cdo = custo_debentures(deb_o, pj)
+                cdo = custo_debentures(deb_o, pj, sob_td)
                 cdo["ano_venc"] = cdo.vencimento.dt.year
                 k1, k2 = st.columns([1, 1.4])
                 v = cdo.groupby("ano_venc", as_index=False).saldo_rs_mm.sum()
                 k1.plotly_chart(layout(px.bar(v, x="ano_venc", y="saldo_rs_mm", labels={"ano_venc": "", "saldo_rs_mm": "R$ mm"}),
                                        "Debêntures: saldo por ano de vencimento final", x=True), width="stretch")
-                k2.dataframe(cdo[["codigo", "remuneracao", "vencimento", "saldo_rs_mm", "prazo_anos", "taxa_contratada",
-                                  "taxa_mercado", "spread_emissao", "spread_mercado", "nominal_emissao", "nominal_mercado"]]
-                             .sort_values("vencimento").round({c_: 2 for c_ in ("saldo_rs_mm", "prazo_anos", "taxa_contratada", "taxa_mercado", "spread_emissao", "spread_mercado", "nominal_emissao", "nominal_mercado")}), hide_index=True, width="stretch")
+                _cols_deb = ["codigo", "remuneracao", "data_emissao", "vencimento", "saldo_rs_mm", "prazo_anos", "taxa_contratada",
+                             "taxa_mercado", "spread_emissao", "soberano_emissao", "spread_na_emissao", "spread_mercado",
+                             "nominal_emissao", "nominal_mercado"]
+                _num_deb = [c_ for c_ in _cols_deb if c_ not in ("codigo", "remuneracao", "data_emissao", "vencimento")]
+                _tb_deb = cdo[[c_ for c_ in _cols_deb if c_ in cdo]].copy()
+                for c_ in ("data_emissao", "vencimento"):
+                    if c_ in _tb_deb:
+                        _tb_deb[c_] = pd.to_datetime(_tb_deb[c_], errors="coerce").dt.date
+                k2.dataframe(_tb_deb.sort_values("vencimento").round({c_: 2 for c_ in _num_deb}), hide_index=True, width="stretch",
+                             column_config={
+                                 "data_emissao": "Emissão", "vencimento": "Vencimento", "saldo_rs_mm": "Saldo (R$ mm)",
+                                 "prazo_anos": "Prazo atual (anos)", "taxa_contratada": "Taxa emissão",
+                                 "taxa_mercado": "Taxa mercado", "spread_emissao": "Spread emissão s/ soberano atual",
+                                 "soberano_emissao": "Soberano na emissão", "spread_na_emissao": "Spread emissão s/ soberano na emissão",
+                                 "spread_mercado": "Spread mercado s/ soberano atual", "nominal_emissao": "Nominal emissão",
+                                 "nominal_mercado": "Nominal mercado"})
                 k2.caption(f"Fonte: {fonte_deb}. Vencimento final (sem a curva de amortização da escritura). Spreads em p.p. "
-                           "sobre o soberano no prazo (CDI+: spread sobre o CDI).")
+                           "(CDI+: spread sobre o CDI, igual nas duas versões). **Soberano atual** = ETTJ ANBIMA de hoje na "
+                           "duration atual. **Soberano na emissão** = taxa do Tesouro Direto (NTN-B para IPCA+; LTN/NTN-F para "
+                           "prefixadas) na data de emissão da escritura, interpolada no prazo original (vencimento − emissão); "
+                           "vazio antes de 2005 (início da série). Cálculo próprio.")
                 # comparação: esta SPE x demais SPEs do grupo x universo de concessionárias de rodovias
-                cd_all = custo_debentures(deb.drop_duplicates("codigo"), pj)
+                cd_all = custo_debentures(deb.drop_duplicates("codigo"), pj, sob_td)
                 cd_all["grupo"] = cd_all["id"].map(cad.set_index("id").grupo)
                 cods = set(deb_o.codigo)
                 # conjuntos do painel de comparação (sem esta SPE); aqui ponderado pelo saldo, não mediana
@@ -2034,7 +2102,8 @@ with aba_op:
                     comp_d = pd.concat(tabs_c, ignore_index=True)
                     st.markdown("**Remuneração da dívida: esta SPE vs. conjuntos do painel de comparação** (debêntures, ponderado pelo saldo)")
                     q1, q2 = st.columns([1, 1.6])
-                    med_d = q1.radio("Medida", ["Spread mercado s/ soberano (p.p.)", "Spread emissão s/ soberano (p.p.)",
+                    med_d = q1.radio("Medida", ["Spread mercado s/ soberano (p.p.)", "Spread emissão s/ soberano atual (p.p.)",
+                                                "Spread emissão s/ soberano na emissão (p.p.)",
                                                 "Custo nominal mercado (% a.a.)", "Custo nominal emissão (% a.a.)",
                                                 "Spread nominal mercado s/ pré (p.p.)", "Spread nominal emissão s/ pré (p.p.)"],
                                      key="op_deb_med")
@@ -2045,7 +2114,7 @@ with aba_op:
                                  labels={"Indexador": "", med_d: ""})
                     q2.plotly_chart(layout(fig, med_d, h=380), width="stretch")
                     q1.caption("Spreads por indexador: CDI+ = spread sobre o CDI; IPCA+ e prefixada = taxa − ETTJ ANBIMA no "
-                               "mesmo prazo. 'Total' usa o custo nominal equivalente (todas as classes na curva de hoje). "
+                               "mesmo prazo ('na emissão': taxa − Tesouro Direto na data de emissão, prazo original). 'Total' usa o custo nominal equivalente (todas as classes na curva de hoje). "
                                f"Conjuntos = debêntures das demais SPEs de cada conjunto do painel (base: {cd_all.codigo.nunique()} "
                                "papéis de SPEs com CNPJ); como as taxas dependem do saldo, aqui vale a média ponderada pelo saldo, "
                                "não a mediana. Cálculo próprio.")
@@ -2674,7 +2743,9 @@ Acionistas: Formulário de Referência (posição acionária) e curadoria. Juros
   versão sem o pagamento da provisão.
 - *DL/EBITDA*: com arrendamento ÷ EBITDA ajustado (IFRS 16) e sem arrendamento ÷ EBITDA ajustado pós-arrendamento.
 - *Custo da dívida*: debêntures ponderadas pelo saldo (emissão = escritura; mercado = taxa indicativa ANBIMA), spread
-  sobre o soberano no mesmo prazo; custo implícito = juros pagos ÷ dívida bruta média (toda a dívida, regime de caixa).
+  sobre o soberano no mesmo prazo — atual (ETTJ ANBIMA de hoje, duration atual) e, para a taxa da escritura, também
+  sobre o soberano da data de emissão (Tesouro Direto: NTN-B/NTN-B Principal para IPCA+, LTN/NTN-F para prefixadas;
+  média das taxas de compra e venda; interpolação linear no prazo original vencimento − emissão; série desde 2005); custo implícito = juros pagos ÷ dívida bruta média (toda a dívida, regime de caixa).
 
 **Prazos contratuais (curadoria).** Início = assinatura do termo de arrolamento e transferência de bens / assunção do
 sistema (ANTT: "Início da Concessão"; ARTESP: mês de início; MG: autorização de início da operação ou FRE; MS/RS:
