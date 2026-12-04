@@ -2425,7 +2425,7 @@ with aba_op:
     # ---- realizado (CVM) x estudo (MEF do leilão)
     if not fin.empty:
         try:
-            mef_spe.secao(st, op, nomes.get(op, op), fin, pasta_macro(), baixar_botao)
+            mef_spe.secao(st, op, nomes.get(op, op), fin, pasta_macro(), baixar_botao, traf_total)
         except Exception as e_:  # noqa: BLE001
             st.caption(f"Comparação com o MEF indisponível ({e_}).")
 
