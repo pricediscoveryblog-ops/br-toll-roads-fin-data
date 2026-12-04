@@ -312,8 +312,8 @@ ARQ_PIPE_GEO = Path(__file__).resolve().parent / "geo" / "pipeline.geojson"
 ARQ_PIPE_CAD = Path(__file__).resolve().parent / "geo" / "pipeline_leiloes.csv"
 ARQ_PIPE_MON = Path(__file__).resolve().parent / "geo" / "pipeline_monitor.json"
 PIPE_STATUS = {"edital": "Pipeline edital", "estudo": "Pipeline estudo"}
-# cor do miolo da linha (as duas levam contorno escuro, para não confundir com as cores dos grupos)
-PIPE_COR = {"Pipeline edital": "#FFD400", "Pipeline estudo": "#00E5FF"}
+# cor do miolo da linha (as duas levam contorno branco, para não confundir com as cores dos grupos)
+PIPE_COR = {"Pipeline edital": "#FFD400", "Pipeline estudo": "#FF00FF"}
 
 
 @st.cache_data(ttl=TTL, show_spinner=False)
@@ -1256,7 +1256,7 @@ with aba_mapa:
                                          get_path="path", get_color="cor", width_min_pixels=3, get_width=4,
                                          opacity=0.85, pickable=True, auto_highlight=True, joint_rounded=True,
                                          cap_rounded=True))
-        # pipeline de leilões: contorno escuro largo + miolo colorido (amarelo = edital, ciano = estudo), por cima
+        # pipeline de leilões: contorno branco largo + miolo colorido (amarelo = edital, magenta = estudo), por cima
         pipe_sel = pd.DataFrame()
         if pipe_ver and not pipe_tr.empty and not pipe_cad.empty:
             pipe_sel = pipe_tr.merge(pipe_cad, on="id_pipeline")
@@ -1269,8 +1269,8 @@ with aba_mapa:
             pipe_sel["extra"] = "Trecho: " + pipe_sel.trecho
             pipe_sel["cor"] = pipe_sel.status_rot.map(lambda g: hex_rgb(PIPE_COR[g]))
             _cols_p = ["path", "cor", "nome", "grupo", "local", "extra"]
-            camadas.append(pdk.Layer("PathLayer", pipe_sel[_cols_p], get_path="path", get_color=[25, 25, 25, 230],
-                                     width_min_pixels=7, get_width=8, pickable=False, joint_rounded=True,
+            camadas.append(pdk.Layer("PathLayer", pipe_sel[_cols_p], get_path="path", get_color=[255, 255, 255, 255],
+                                     width_min_pixels=9, get_width=10, pickable=False, joint_rounded=True,
                                      cap_rounded=True))
             camadas.append(pdk.Layer("PathLayer", pipe_sel[_cols_p], get_path="path", get_color="cor",
                                      width_min_pixels=4, get_width=5, opacity=1.0, pickable=True, auto_highlight=True,
@@ -1283,7 +1283,7 @@ with aba_mapa:
             tooltip={"text": "{nome} ({grupo})\n{local}\n{extra}"}))
         legenda({g: COR_GRUPO[g] for g in GRUPOS if g in set(pt.grupo)})
         if len(pipe_sel):
-            legenda({g: PIPE_COR[g] for g in PIPE_COR if g in set(pipe_sel.grupo)}, "Pipeline de leilões (linha com contorno escuro)")
+            legenda({g: PIPE_COR[g] for g in PIPE_COR if g in set(pipe_sel.grupo)}, "Pipeline de leilões (linha com contorno branco)")
         sem_pos = sel[~sel.id.isin(set(com_praca)) & ~sel.id.isin(set(sem.id)) & ~sel.id.isin(com_tracado)]
         sem_tr = sel[~sel.id.isin(com_tracado)].nome if tracado else pd.Series(dtype=str)
         st.caption("Divisas e siglas dos estados: GeoJSON público (click_that_hood), simplificado. "
