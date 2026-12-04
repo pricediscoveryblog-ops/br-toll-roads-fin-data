@@ -7,8 +7,8 @@ AGEMS e AGERGS não publicam tráfego em dados abertos: as SPEs de MS (Way 306, 
 (Rota de Santa Maria, Caminhos da Serra Gaúcha) entram com cadastro, prazos, acionistas e financeiro da CVM; o tráfego
 delas vem de `cadastro/trafego_curadoria.csv` do coletor, quando preenchido.
 
-Abas: visão geral e mapa (legenda por grupo; consolidado de tráfego, receita e EBITDA ajustados, capex, capex de
-manutenção, dívida bruta/líquida e custo da dívida com spread sobre o soberano), operacional por SPE (tráfego vs PIB,
+Abas: visão geral e mapa (pipeline de leilões; legenda por grupo; consolidado de tráfego, receita e EBITDA ajustados, capex, capex de
+manutenção, dívida bruta/líquida e custo da dívida com spread sobre o soberano), pipeline — financeiro (capex, opex, receita e tráfego dos estudos dos leilões), operacional por SPE (tráfego vs PIB,
 financeiro ajustado vs PIB nominal/IPCA/dólar, prazos e ciclo, capex por veículo equivalente e por km, ICSD, DL/EBITDA
 com e sem IFRS 16, estrutura societária e peso no grupo), comparar SPEs (ranking por indicador), Juros (ETTJ) e Macro.
 
@@ -36,5 +36,18 @@ da SPI-SP, eixo Rodovias). Traçado em `geo/pipeline.geojson`, gerado por `scrip
 `geo/pipeline_trechos.csv` sobre o SNV/DNIT; Polo Goiânia (GO) e Circuito das Águas (SP) pelo OpenStreetMap (traçado
 preliminar). O mesmo workflow lê a página da ANTT e grava `geo/pipeline_monitor.json`; o app avisa quando a página
 tem projeto novo, que mudou de grupo ou que saiu (leiloado) e o cadastro precisa ser atualizado.
+
+Aba "Pipeline — financeiro" (`pipeline_fin.py`): capex, opex, receita e tráfego previstos nos estudos de cada leilão do
+pipeline (novas concessões e otimizações contratuais ainda não leiloadas), com filtros de agência, status (edital/estudo),
+tipo (nova/otimização), região e projeto. Dados em `pipeline/`:
+- `financeiro_resumo.csv`: totais publicados nas páginas dos projetos (ANTT, SPI-SP; otimizações em estudo pela carteira
+  do Ministério dos Transportes), com data-base e fonte.
+- `mef_anual.csv` / `mef_meta.csv`: séries anuais do Modelo Econômico-Financeiro de referência (MEF) de cada projeto, lidas
+  do data room público da ANTT (SharePoint, pasta compartilhada de cada projeto) no navegador: modelo "Lotes Rodoviários"
+  (aba FluxoCaixa + CronFinanAtivos) ou modelo Infra S.A. (aba FS/1.1 FS + Tráfego/2.1 Receita), linhas achadas pelo
+  rótulo; R$ milhões a preços da data-base do estudo, por ano de concessão. Atualizar quando sair MEF novo (pós-AP/edital).
+Cálculo próprio: ano civil = ano 1 presumido + ano de concessão − 1 (edital: ano seguinte ao leilão; estudo: ano escolhido
+na aba), preços de hoje pelo IPCA, nominal com IPCA realizado + Focus + IPCA de longo prazo, rateio regional pela extensão
+do traçado em cada UF.
 
 Ainda sem traçado: lotes antigos da ARTESP sem KMZ (TEBE, Triângulo do Sol, ViaOeste).

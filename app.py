@@ -113,6 +113,7 @@ st.plotly_chart = lambda figure_or_data, *a, **k: _plotly_chart_ajustado(st._mai
 st._pd_graficos_ajustados = True
 
 import macro_aba
+import pipeline_fin
 
 st.set_page_config(page_title="BR Toll Roads Fin Data", page_icon="🛣️", layout="wide")
 RAW = "https://raw.githubusercontent.com/pricediscoveryblog-ops/"
@@ -1156,8 +1157,9 @@ st.sidebar.caption("Price Discovery · dados abertos ANTT, ARTESP, CVM, SND, ANB
                    "Grupo marcado 'validar' vem de conhecimento prévio, ainda sem documento.")
 
 st.title("BR Toll Roads Fin Data")
-aba_mapa, aba_op, aba_comp, aba_jur, aba_mac, aba_met = st.tabs(
-    ["Visão geral e mapa", "Operacional por SPE", "Comparar SPEs", "Juros (ETTJ)", "Macro (inflação, PIB, câmbio)", "Metodologia"])
+aba_mapa, aba_pipe, aba_op, aba_comp, aba_jur, aba_mac, aba_met = st.tabs(
+    ["Visão geral e mapa", "Pipeline — financeiro", "Operacional por SPE", "Comparar SPEs", "Juros (ETTJ)",
+     "Macro (inflação, PIB, câmbio)", "Metodologia"])
 pj = carregar_juros()
 sob_td = ler_soberano()
 
@@ -1196,7 +1198,9 @@ with aba_mapa:
     pipe_ver = _cm2.multiselect("Pipeline de leilões (novas concessões ANTT e ARTESP)", list(PIPE_COR),
                                 default=list(PIPE_COR), key="map_pipeline",
                                 help="Pipeline edital: edital publicado, com data de leilão. Pipeline estudo: estudos "
-                                     "em andamento, sem data de leilão divulgada. Otimizações contratuais ficam fora.")
+                                     "em andamento, sem data de leilão divulgada.")
+    pipe_otim = _cm2.checkbox("Incluir otimizações contratuais no pipeline do mapa (traçado = contrato vigente)",
+                              value=False, key="map_pipe_otim")
     # a chave do cache inclui data/tamanho do arquivo: cada atualização do workflow aparece sem esperar o TTL
     _st = ARQ_TRACADOS.stat() if ARQ_TRACADOS.exists() else None
     tr_of, versao_snv = tracados_oficiais((_st.st_mtime_ns, _st.st_size) if _st else ())
@@ -1260,9 +1264,11 @@ with aba_mapa:
         pipe_sel = pd.DataFrame()
         if pipe_ver and not pipe_tr.empty and not pipe_cad.empty:
             pipe_sel = pipe_tr.merge(pipe_cad, on="id_pipeline")
-            pipe_sel = pipe_sel[pipe_sel.status_rot.isin(pipe_ver)].copy()
+            pipe_sel = pipe_sel[pipe_sel.status_rot.isin(pipe_ver)
+                                & (pipe_sel.get("tipo", "nova").eq("nova") | pipe_otim)].copy()
         if len(pipe_sel):
-            pipe_sel["nome"] = pipe_sel.lote + " — " + pipe_sel.orgao
+            pipe_sel["nome"] = pipe_sel.lote + " — " + pipe_sel.orgao + pipe_sel.get("tipo", "nova").map(
+                lambda x: " (otimização contratual)" if x == "otimizacao" else "")
             pipe_sel["grupo"] = pipe_sel.status_rot
             pipe_sel["local"] = pipe_sel.data.map(lambda d: f"Leilão previsto: {d:%d/%m/%Y}" if pd.notna(d)
                                                   else "Leilão: sem data divulgada (estudos em andamento)")
@@ -1308,22 +1314,25 @@ with aba_mapa:
 
     # ---- pipeline de leilões de novas concessões
     if not pipe_cad.empty:
-        st.subheader("Pipeline de leilões — novas concessões (ANTT e ARTESP)")
+        st.subheader("Pipeline de leilões — novas concessões e otimizações (ANTT e ARTESP)")
         tp = pipe_cad.sort_values(["data", "orgao", "lote"], na_position="last").copy()
         km_tr = pipe_tr.drop_duplicates(["id_pipeline", "trecho"]).groupby("id_pipeline").size() if not pipe_tr.empty else pd.Series(dtype=int)
         tp["Traçado no mapa"] = tp.id_pipeline.map(
-            lambda i: ("preliminar (OpenStreetMap)" if i.startswith("P-ARTESP") or i == "P-ANTT-POLOGO" else "SNV/DNIT")
+            lambda i: ("preliminar (OpenStreetMap)" if i.startswith("P-ARTESP") or i == "P-ANTT-POLOGO"
+                       else "contrato vigente" if i in ("P-ANTT-LITSUL", "P-ANTT-PLASUL", "P-ANTT-TBRA") else "SNV/DNIT")
             if km_tr.get(i, 0) else "ainda sem traçado")
         tp["Leilão"] = tp.data.map(lambda d: f"{d:%d/%m/%Y}" if pd.notna(d) else "sem data")
         tp["Extensão (km)"] = pd.to_numeric(tp.extensao_km, errors="coerce")
+        tp["Tipo"] = tp.get("tipo", "nova").map({"nova": "Nova concessão", "otimizacao": "Otimização contratual"})
         st.dataframe(tp.rename(columns={"orgao": "Órgão", "lote": "Lote", "rodovias": "Rodovias", "ufs": "UF",
                                         "status_rot": "Status", "situacao": "Situação", "url": "Fonte"})[
-            ["Status", "Órgão", "Lote", "Rodovias", "UF", "Extensão (km)", "Leilão", "Situação", "Traçado no mapa", "Fonte"]],
+            ["Status", "Tipo", "Órgão", "Lote", "Rodovias", "UF", "Extensão (km)", "Leilão", "Situação", "Traçado no mapa", "Fonte"]],
             hide_index=True, width="stretch",
             column_config={"Fonte": st.column_config.LinkColumn("Fonte", display_text="abrir"),
                            "Extensão (km)": st.column_config.NumberColumn(format="%.1f")})
-        st.caption("Fontes: ANTT — Rodovias > Novos projetos de concessão (grupos 'Editais' e 'Estudos em andamento'; "
-                   "otimizações contratuais ficam fora) e SPI-SP — projetos qualificados do PPI-SP, eixo Rodovias "
+        st.caption("Fontes: ANTT — Rodovias > Novos projetos de concessão (grupos 'Editais' e 'Estudos em andamento') e "
+                   "Reestruturação de contratos (otimizações ainda não leiloadas; as em estudo vêm da carteira do "
+                   "Ministério dos Transportes), e SPI-SP — projetos qualificados do PPI-SP, eixo Rodovias "
                    "(regulação ARTESP). Datas de leilão como publicadas pelos órgãos. Traçado: federais pelos pontos "
                    "inicial e final de cada trecho na página da ANTT, cortados sobre o SNV do DNIT (quando a ANTT não "
                    "publica o km, pelas descrições de local do SNV — cálculo próprio); Polo Goiânia (rodovias estaduais "
@@ -2765,6 +2774,15 @@ with aba_comp:
                                labels={x: ROT.get(x, x), y: ROT.get(y, y)}), width="stretch")
 
 # ================================================================== juros
+# ================================================================== pipeline — financeiro dos leilões
+with aba_pipe:
+    _stp2 = [ARQ_PIPE_GEO.stat(), ARQ_PIPE_CAD.stat()] if ARQ_PIPE_GEO.exists() and ARQ_PIPE_CAD.exists() else []
+    _pcad, _, _ = pipeline_leiloes(tuple((x.st_mtime_ns, x.st_size) for x in _stp2))
+    try:
+        pipeline_fin.montar(st, _pcad, pasta_macro, excel_bytes)
+    except Exception as _e:  # noqa: BLE001
+        st.error(f"Não foi possível montar a aba do pipeline: {_e}")
+
 with aba_jur:
     if pj.empty:
         st.info("Curvas indisponíveis (Price Discovery Scanning, saidas/juros/).")
