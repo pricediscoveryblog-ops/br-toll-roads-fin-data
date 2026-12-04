@@ -86,6 +86,57 @@ def comparar(meta_r: pd.Series, ser: pd.DataFrame, fin_anual: pd.DataFrame, idx:
     return out
 
 
+def capex_futuro(st, op: str, m: pd.Series, ser: pd.DataFrame, idx: pd.Series, v: pd.DataFrame, real: bool,
+                 baixar=None) -> None:
+    """Box: capex previsto no MEF para os anos civis após o último exercício na CVM, a preços do último IPCA."""
+    g = mef_civil(m, ser, idx)
+    ult_cvm = int(v.index.max())
+    base = idx.get(pd.Period(m["data_base"], "M"), np.nan)
+    k_hoje = float(idx.iloc[-1]) / base
+    mes_ref = idx.index[-1].strftime("%m/%Y")
+    fut = (g.loc[g.index > ult_cvm, "capex"] * k_hoje).rename("capex")
+    if fut.empty:
+        return
+    with st.container(border=True):
+        st.markdown(f"**Capex previsto no estudo (MEF) para os próximos anos** — R$ mi a preços de {mes_ref}")
+        b1, b2 = st.columns([1, 3])
+        anos_max = len(fut)
+        opcoes = {f"próximos {h} anos": h for h in (5, 10, 15) if h < anos_max}
+        opcoes["até o fim do prazo"] = anos_max
+        horiz = opcoes[b1.selectbox("Horizonte", list(opcoes), key=f"mef_capex_h_{op}")]
+        f_h = fut.iloc[:horiz]
+        # diferença acumulada até o último exercício (realizado − MEF), levada a preços de hoje
+        if real:
+            dif = float((v["cvm_capex"] - v["mef_capex"]).sum())
+        else:
+            dif = float(((v["cvm_capex"] - v["mef_capex"]) * (1 / v["defl"])).sum())
+        b1.metric(f"{f_h.index.min()}–{f_h.index.max()}", f"R$ {f_h.sum():,.0f} mi".replace(",", "."))
+        b1.metric("Restante até o fim do prazo", f"R$ {fut.sum():,.0f} mi".replace(",", "."))
+        b1.metric(f"Realizado − MEF acumulado até {ult_cvm}", f"R$ {dif:+,.0f} mi".replace(",", "."),
+                  help="Negativo = SPE investiu menos que o estudo até o último balanço (obra a fazer além do "
+                       "previsto, atraso, ganho de custo ou obra retirada do contrato). Positivo = investiu mais.")
+        ac = f_h.cumsum() / fut.sum()
+        fig = go.Figure([go.Bar(x=f_h.index.astype(str), y=f_h.values, name="Capex previsto (MEF)",
+                                marker_color=CORES["MEF"], text=[f"{x:,.0f}".replace(",", ".") for x in f_h.values],
+                                textposition="outside"),
+                         go.Scatter(x=f_h.index.astype(str), y=ac.values, name="% acumulado do capex restante",
+                                    yaxis="y2", mode="lines+markers", line=dict(color=CORES["CVM"], width=2))])
+        fig.update_layout(height=320, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.15),
+                          yaxis=dict(title="R$ mi"),
+                          yaxis2=dict(overlaying="y", side="right", range=[0, 1.05], autorange=False,
+                                      tickformat=".0%", showgrid=False))
+        b2.plotly_chart(fig, width="stretch")
+        st.caption(
+            f"Fonte: MEF de referência do leilão (capex = investimentos do estudo, inclui manutenção periódica). "
+            f"Ano civil a partir do último exercício na CVM ({ult_cvm}); o primeiro ano inclui meses já transcorridos. "
+            f"Valores da data-base do MEF levados a {mes_ref} pelo IPCA realizado (cálculo próprio). É o cronograma do "
+            "estudo, não o plano da concessionária: aditivos, reequilíbrios e atrasos mudam o calendário — use o "
+            "'realizado − MEF' acima para ver se a SPE está adiantada ou atrasada em relação a ele.")
+        if baixar:
+            baixar(pd.DataFrame({"ano": f_h.index, f"capex_mef_rs_mi_{mes_ref.replace('/', '_')}": f_h.round(1).values}),
+                   f"capex_previsto_mef_{op}")
+
+
 def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None) -> None:
     meta, ser = carregar()
     st.markdown("### Realizado × estudo (MEF do leilão)")
@@ -143,6 +194,7 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None)
     st.dataframe(tab, hide_index=True, width="stretch")
     if baixar:
         baixar(tab, f"mef_x_cvm_{op}")
+    capex_futuro(st, op, m, ser, idx, v, real, baixar)
     st.caption(
         "Cálculo próprio. MEF: modelo econômico-financeiro de referência do leilão (fonte: " + str(m["fonte"]) + "). "
         "Ajustes: deságio do leilão aplicado à receita tarifária (deduções na mesma proporção; o EBITDA cai o mesmo "
