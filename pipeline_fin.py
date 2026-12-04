@@ -31,8 +31,8 @@ REGIAO_UF = {"AC": "Norte", "AM": "Norte", "AP": "Norte", "PA": "Norte", "RO": "
              "MS": "Centro-Oeste", "MT": "Centro-Oeste", "ES": "Sudeste", "MG": "Sudeste", "RJ": "Sudeste",
              "SP": "Sudeste", "PR": "Sul", "RS": "Sul", "SC": "Sul"}
 ROT_SERIE = {"capex": "Capex", "opex": "Opex", "receita": "Receita bruta (tarifária + acessória)",
-             "ebitda": "EBITDA", "veq_milhoes": "Tráfego (VEQ pedagiados, milhões)"}
-BASES = ["Real — preços da data-base de cada estudo", "Real — preços de hoje (IPCA)", "Nominal (IPCA realizado + projetado)"]
+             "ebitda": "EBITDA", "veq_milhoes": "Tráfego (VEQ pedagiados, milhões)", "da": "Depreciação e amortização",
+             "ir": "IR/CSLL desalavancado", "fcff": "Fluxo de caixa livre do projeto (FCFF)"}
 
 
 def carregar() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -147,19 +147,10 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
     w = pesos[pesos.id_pipeline.isin(sel.id_pipeline) & pesos.regiao.isin(rg)]
     peso_proj = w.groupby("id_pipeline").peso.sum()  # fração do projeto dentro das regiões filtradas
 
-    # ---- premissas
-    with st.expander("Premissas de preços e calendário (cálculo próprio)", expanded=False):
-        p1, p2, p3 = st.columns(3)
-        base = p1.radio("Base de preços", BASES, index=1, key="pf_base")
-        ano_estudo = p2.number_input("Ano 1 presumido dos projetos em estudo", 2026, 2035, 2028, key="pf_ano1",
-                                     help="Projetos com edital: ano 1 = ano seguinte ao leilão (assunção do contrato). "
-                                          "Em estudo não há data: usa este ano.")
-        ipca_lp = p3.number_input("IPCA de longo prazo após o horizonte do Focus (% a.a.)", 0.0, 15.0, 3.0, 0.25,
-                                  key="pf_ipca", help="Padrão: centro da meta de inflação (3,0%).")
+    # ---- base de preços (botão real x nominal) e premissas
     try:
         pm = pasta_macro()
-        ipca = pd.read_csv(pm / "ipca_mensal.csv")
-        idx = indice_ipca(ipca)
+        idx = indice_ipca(pd.read_csv(pm / "ipca_mensal.csv"))
         foc = pd.read_csv(pm / "focus_anual.csv", parse_dates=["data"])
         foc = foc[foc.indicador.eq("IPCA")]
         foc = foc[foc.data.eq(foc.data.max())]
@@ -167,55 +158,164 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
         data_focus = foc.data.max()
     except Exception:  # noqa: BLE001
         idx, focus, data_focus = pd.Series(dtype=float), {}, None
-    ult_ipca = idx.index[-1].strftime("%m/%Y") if len(idx) else "?"
+    if idx.empty:
+        st.error("Série do IPCA indisponível: sem conversão de preços.")
+        return
+    ult = idx.index[-1]
+    MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+    rot_mes = lambda per: f"{MES[per.month - 1]}/{per.year}"  # noqa: E731
+    b1, b2 = st.columns([1, 2])
+    termos = b1.radio("Valores em", ["Real", "Nominal"], horizontal=True, key="pf_termos",
+                      help="Real: todos os anos a preços de um mesmo mês (dá para somar projetos). Nominal: valores "
+                           "correntes de cada ano (IPCA realizado + Focus + IPCA de longo prazo).")
+    opc_base = [f"{rot_mes(ult)} (último IPCA)"] + [f"dez/{y}" for y in range(ult.year - (ult.month < 12), 2019, -1)]
+    if len(sel) == 1 and sel.data_base.iloc[0]:
+        opc_base.append(f"data-base do estudo ({rot_mes(pd.Period(sel.data_base.iloc[0], freq='M'))})")
+    base_txt = b2.selectbox("Ano-base (preços de)", opc_base, index=0, key="pf_anobase", disabled=termos == "Nominal",
+                            help="Só no modo real. 'Data-base do estudo' aparece quando há um projeto só: projetos têm "
+                                 "data-bases diferentes e não se somam nelas.")
+    if base_txt.startswith("data-base"):
+        per_base = pd.Period(sel.data_base.iloc[0], freq="M")
+    elif base_txt.startswith("dez/"):
+        per_base = pd.Period(f"{base_txt[4:]}-12", freq="M")
+    else:
+        per_base = ult
+    with st.expander("Premissas de calendário, inflação e IR (cálculo próprio)", expanded=False):
+        p1, p2, p3 = st.columns(3)
+        ano_estudo = p1.number_input("Ano 1 presumido dos projetos em estudo", 2026, 2035, 2028, key="pf_ano1",
+                                     help="Projetos com edital: ano 1 = ano seguinte ao leilão (assunção do contrato). "
+                                          "Em estudo não há data: usa este ano.")
+        ipca_lp = p2.number_input("IPCA de longo prazo após o horizonte do Focus (% a.a.)", 0.0, 15.0, 3.0, 0.25,
+                                  key="pf_ipca", help="Padrão: centro da meta de inflação (3,0%).")
+        fonte_da = p3.radio("Depreciação e amortização", ["Modelada no MEF (quando houver)", "Estimada (linear até o fim do contrato)"],
+                            key="pf_da", help="Modelada: a curva de amortização do próprio MEF (em geral pela curva de "
+                                              "demanda), a preços da data-base — ao passar para nominal ela fica corrigida "
+                                              "pela inflação, o que a lei não permite (IR subestimado). Estimada: o capex "
+                                              "nominal de cada ano amortizado em linha reta do ano seguinte até o fim do "
+                                              "prazo, sem correção. A linear não corrige pela inflação (eleva o IR) mas "
+                                              "antecipa a dedução frente à curva de demanda (reduz o IR no início): o "
+                                              "efeito líquido varia por projeto.")
+        q1, q2, q3 = st.columns(3)
+        aliq = q1.number_input("IRPJ + adicional + CSLL (%)", 0.0, 50.0, 34.0, 0.5, key="pf_aliq") / 100
+        sudam = q2.checkbox("Aplicar redução de 75% do IRPJ (SUDAM/SUDENE) onde couber", value=False, key="pf_sudam",
+                            help="Projetos inteiramente em UFs da área da SUDAM/SUDENE (aqui: Rota 2 de Julho/BA e "
+                                 "Rota Agro Central/MT-RO). IR efetivo = 25% × 25% + 9% = 15,25%. Depende de laudo "
+                                 "constitutivo — premissa, não garantia.")
+        trava = q3.number_input("Limite de compensação de prejuízo fiscal (% do lucro)", 0.0, 100.0, 30.0, 5.0,
+                                key="pf_trava") / 100
+
+    # ---- níveis de preço: índice do IPCA (passado) e projeção (futuro, meio do ano)
+    def nivel(per: pd.Period) -> float:
+        if per <= ult:
+            return float(idx[idx.index <= per].iloc[-1]) if (idx.index <= per).any() else float(idx.iloc[0])
+        f = 1.0
+        cur = ult
+        while cur < per:
+            cur = cur + 1
+            f *= (1 + focus.get(cur.year, ipca_lp) / 100) ** (1 / 12)
+        return float(idx.iloc[-1]) * f
+    nivel_ano = {}
+
+    def niv_y(y: int) -> float:
+        if y not in nivel_ano:
+            nivel_ano[y] = nivel(pd.Period(f"{y}-06", freq="M"))
+        return nivel_ano[y]
+    L_base = nivel(per_base)
+    nota_base = (f"R$ a preços de {rot_mes(per_base)} (IPCA)" if termos == "Real" else
+                 "R$ nominais (IPCA realizado até " + rot_mes(ult) + ", Focus de "
+                 + (data_focus.strftime("%d/%m/%Y") if data_focus is not None else "?") + f" e {ipca_lp:.2f}% a.a. depois)")
 
     sel = sel.copy()
     sel["ano1"] = np.where(sel.data.notna(), sel.data.dt.year + 1, ano_estudo).astype(int)
-    sel["f_hoje"] = sel.data_base.map(lambda d: fator_hoje(idx, d) if (len(idx) and d) else np.nan)
+    sel["prazo"] = pd.to_numeric(sel.prazo_anos, errors="coerce")
+    sel["L_db"] = sel.data_base.map(lambda d: nivel(pd.Period(d, freq="M")) if d else np.nan)
+    SUDAM_UF = {"AC", "AM", "AP", "PA", "RO", "RR", "TO", "MT", "MA", "AL", "BA", "CE", "PB", "PE", "PI", "RN", "SE"}
+    sel["elegivel_sudam"] = sel.ufs.map(lambda u: all(x.strip() in SUDAM_UF for x in str(u).split("/")))
 
-    # ---- séries anuais (MEF)
+    # ---- séries anuais do MEF em nominal (base para o IR) e conversão para a visão escolhida
     m = mef[mef.id_pipeline.isin(sel.id_pipeline)].copy()
+    fluxo = pd.DataFrame()
     if not m.empty:
         m = m.merge(meta[["id_pipeline", "data_base"]].rename(columns={"data_base": "db_mef"}), on="id_pipeline", how="left")
-        m["serie_g"] = m.serie.map({"capex": "capex", "custos_operacionais": "opex", "outras_despesas": "opex",
-                                     "seguros_garantias": "opex", "receita_tarifaria_bruta": "receita",
-                                     "receita_nao_tarifaria_bruta": "receita", "ebitda": "ebitda", "veq_milhoes": "veq_milhoes"})
-        m = m.dropna(subset=["serie_g"]).groupby(["id_pipeline", "db_mef", "ano_concessao", "serie_g"], as_index=False).valor.sum()
-        m = m.merge(sel[["id_pipeline", "lote", "ano1"]], on="id_pipeline")
+        mapa = {"capex": "capex", "custos_operacionais": "opex", "outras_despesas": "opex", "seguros_garantias": "opex",
+                "receita_tarifaria_bruta": "receita", "receita_nao_tarifaria_bruta": "receita", "ebitda": "ebitda",
+                "veq_milhoes": "veq_milhoes", "da": "da_modelo", "ir_modelo_projeto": "ir_modelo"}
+        m["serie_g"] = m.serie.map(mapa)
+        m = m.dropna(subset=["serie_g"]).pivot_table(index=["id_pipeline", "db_mef", "ano_concessao"], columns="serie_g",
+                                                     values="valor", aggfunc="sum").reset_index()
+        m = m.merge(sel[["id_pipeline", "lote", "ano1", "prazo", "elegivel_sudam"]], on="id_pipeline")
         m["ano"] = m.ano1 + m.ano_concessao - 1
-        fh = {i: fator_hoje(idx, d) if len(idx) else np.nan for i, d in m[["id_pipeline", "db_mef"]].drop_duplicates().values}
-        fn = fatores_nominais(idx, focus, ipca_lp, range(int(m.ano.min()), int(m.ano.max()) + 1)) if len(idx) else {}
-        din = ~m.serie_g.eq("veq_milhoes")
-        if base == BASES[1]:
-            m.loc[din, "valor"] = m.loc[din, "valor"] * m.loc[din, "id_pipeline"].map(fh)
-        elif base == BASES[2]:
-            m.loc[din, "valor"] = m.loc[din, "valor"] * m.loc[din, "id_pipeline"].map(fh) * m.loc[din, "ano"].map(fn)
-        m["valor"] = m.valor * m.id_pipeline.map(peso_proj).fillna(1)
+        m["L_db"] = m.db_mef.map(lambda d: nivel(pd.Period(d, freq="M")))
+        m["L_ano"] = m.ano.map(niv_y)
+        m["k_nom"] = m.L_ano / m.L_db                       # preços da data-base -> nominal do ano
+        for c in ("capex", "opex", "receita", "ebitda", "da_modelo", "ir_modelo", "veq_milhoes"):
+            if c not in m:
+                m[c] = np.nan
+            if c != "veq_milhoes":
+                m[c + "_n"] = m[c] * m.k_nom
+        partes = []
+        for pid, g in m.sort_values("ano_concessao").groupby("id_pipeline"):
+            g = g.copy()
+            capn = g.capex_n.fillna(0).to_numpy()
+            n = len(g)
+            prazo = int(g.prazo.iloc[0]) if pd.notna(g.prazo.iloc[0]) else n
+            fim = max(n, prazo)
+            da_est = np.zeros(n)
+            for i in range(n):  # capex do ano i amortizado em linha reta de i+1 até o fim do prazo
+                ini = min(i + 1, fim - 1)
+                anos_rest = fim - ini
+                for j in range(ini, min(fim, n)):
+                    da_est[j] += capn[i] / anos_rest
+            usar_modelo = fonte_da.startswith("Modelada") and g.da_modelo.notna().any()
+            g["da_n"] = g.da_modelo_n.fillna(0).to_numpy() if usar_modelo else da_est
+            g["da_fonte"] = "MEF" if usar_modelo else "estimada"
+            ebit = g.ebitda_n.fillna(0).to_numpy() - g.da_n.to_numpy()
+            a_ef = (0.25 * 0.25 + 0.09) if (sudam and g.elegivel_sudam.iloc[0]) else aliq
+            prej, irs = 0.0, []
+            for e in ebit:  # compensação de prejuízo fiscal limitada a `trava` do lucro do ano
+                if e <= 0:
+                    prej += -e
+                    irs.append(0.0)
+                else:
+                    comp = min(prej, trava * e)
+                    prej -= comp
+                    irs.append(a_ef * (e - comp))
+            g["ebit_n"] = ebit
+            g["ir_n"] = irs
+            g["fcff_n"] = g.ebitda_n.fillna(0) - g.ir_n - g.capex_n.fillna(0)
+            g["aliq_ef"] = a_ef
+            partes.append(g)
+        fluxo = pd.concat(partes, ignore_index=True)
+        # visão: nominal = como está; real = trazido para o nível de preços do ano-base
+        k_vis = 1.0 if termos == "Nominal" else L_base / fluxo.L_ano
+        for c in ("capex", "opex", "receita", "ebitda", "da", "ir", "ebit", "fcff", "ir_modelo"):
+            fluxo[c + "_v"] = fluxo[c + "_n"] * k_vis
+        fluxo["peso"] = fluxo.id_pipeline.map(peso_proj).fillna(1)
 
     # ---- tabela-resumo por projeto
-    tot_mef = (m[m.serie_g != "veq_milhoes"].groupby(["id_pipeline", "serie_g"]).valor.sum().unstack() / 1000
-               if not m.empty else pd.DataFrame())
     t = sel[["id_pipeline", "status_txt", "tipo_rot", "agencia", "lote", "ufs", "regioes", "extensao_km", "data",
-             "ano1", "data_base", "capex_bi", "opex_bi", "receita_tarifaria_bi", "receita_acessoria_bi", "tir",
-             "f_hoje", "fonte_resumo", "obs"]].copy()
+             "ano1", "data_base", "L_db", "capex_bi", "opex_bi", "receita_tarifaria_bi", "receita_acessoria_bi", "tir",
+             "fonte_resumo", "obs"]].copy()
     t["peso"] = t.id_pipeline.map(peso_proj).fillna(1)
-    conv = 1.0 if base == BASES[0] else t.f_hoje.fillna(1.0)  # sem data-base: entra como publicado
-    t["capex_pub"] = t.capex_bi * t.peso * conv
-    t["opex_pub"] = t.opex_bi * t.peso * conv
-    t["receita_pub"] = (t.receita_tarifaria_bi.fillna(0) + t.receita_acessoria_bi.fillna(0)).replace(0, np.nan) * t.peso * conv
-    for s_ in ("capex", "opex", "receita", "ebitda"):
-        t[f"{s_}_mef"] = t.id_pipeline.map(tot_mef[s_]) if s_ in tot_mef else np.nan
+    # número publicado (sem cronograma anual): real -> nível do ano-base; nominal -> preços de hoje (não há como
+    # calcular o nominal sem saber quando o gasto acontece); sem data-base: como publicado
+    k_pub = (L_base if termos == "Real" else float(idx.iloc[-1])) / t.L_db
+    k_pub = k_pub.fillna(1.0)
+    t["capex_pub"] = t.capex_bi * t.peso * k_pub
+    t["opex_pub"] = t.opex_bi * t.peso * k_pub
+    t["receita_pub"] = (t.receita_tarifaria_bi.fillna(0) + t.receita_acessoria_bi.fillna(0)).replace(0, np.nan) * t.peso * k_pub
+    if not fluxo.empty:
+        tot = fluxo.assign(**{c: fluxo[c + "_v"] * fluxo.peso / 1000 for c in ("capex", "opex", "receita", "ebitda", "ir", "fcff")}
+                           ).groupby("id_pipeline")[["capex", "opex", "receita", "ebitda", "ir", "fcff"]].sum()
+    else:
+        tot = pd.DataFrame(columns=["capex", "opex", "receita", "ebitda", "ir", "fcff"])
+    for s_ in ("capex", "opex", "receita", "ebitda", "ir", "fcff"):
+        t[f"{s_}_mef"] = t.id_pipeline.map(tot[s_])
     t["tem_mef"] = t.id_pipeline.isin(set(meta.id_pipeline))
-    # números para os totais: MEF quando há; senão o número publicado (receita só no MEF ou na apresentação da SPI)
     t["capex_x"] = t.capex_mef.fillna(t.capex_pub)
     t["opex_x"] = t.opex_mef.fillna(t.opex_pub)
     t["receita_x"] = t.receita_mef.fillna(t.receita_pub)
 
-    nota_base = {BASES[0]: "R$ bi a preços da data-base de cada estudo (bases diferentes — não somar sem cuidado)",
-                 BASES[1]: f"R$ bi a preços de {ult_ipca} (IPCA)",
-                 BASES[2]: "R$ bi nominais (IPCA realizado até " + ult_ipca + ", Focus de "
-                           + (data_focus.strftime("%d/%m/%Y") if data_focus is not None else "?")
-                           + f" e {ipca_lp:.2f}% a.a. depois)"}[base]
     k = st.columns(5)
     k[0].metric("Projetos", len(t))
     k[1].metric("Extensão (km)", f"{(pd.to_numeric(t.extensao_km, errors='coerce') * t.peso).sum():,.0f}".replace(",", "."))
@@ -224,81 +324,154 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
     k[4].metric("Receita bruta (R$ bi)", f"{t.receita_x.sum():,.1f}".replace(".", ","))
     st.caption(f"Valores em {nota_base}, soma do prazo de cada concessão"
                + (", só a fração das regiões filtradas" if (t.peso < 0.999).any() else "")
-               + ". Capex, opex e receita do MEF quando há o modelo; sem MEF, o número publicado na página do projeto "
-                 "(receita só existe no MEF ou na apresentação da SPI). Nominal sem MEF não é calculado (falta o "
-                 "cronograma anual): usa-se o número a preços de hoje. Sem data-base publicada (otimizações da Litoral "
-                 "Sul, Planalto Sul e Transbrasiliana), o valor entra como publicado.")
+               + ". Capex, opex e receita do MEF quando há o modelo; sem MEF, o número publicado na página do projeto. "
+                 + ("Projetos sem MEF entram a preços de hoje mesmo no nominal (sem cronograma anual não há como "
+                    "inflacionar). " if termos == "Nominal" else "")
+                 + "Sem data-base publicada (otimizações da Litoral Sul, Planalto Sul e Transbrasiliana), o valor entra "
+                   "como publicado.")
 
     show = t.assign(
         Leilão=t.data.map(lambda d: f"{d:%d/%m/%Y}" if pd.notna(d) else "sem data"),
-        **{"Data-base": t.data_base.replace("", "n/d"), "TIR (%)": t.tir * 100,
+        **{"Data-base": t.data_base.replace("", "n/d"), "TIR estudo (%)": t.tir * 100,
            "Capex pub.": t.capex_pub, "Capex MEF": t.capex_mef, "Opex pub.": t.opex_pub, "Opex MEF": t.opex_mef,
            "Receita": t.receita_x, "EBITDA MEF": t.ebitda_mef, "MEF": t.tem_mef.map({True: "sim", False: "não"})})
     show = show.rename(columns={"status_txt": "Status", "tipo_rot": "Tipo", "agencia": "Agência", "lote": "Projeto",
                                 "ufs": "UF", "regioes": "Região", "ano1": "Ano 1 (premissa)", "obs": "Observação",
                                 "fonte_resumo": "Fonte do resumo"})
-    cols = ["Status", "Tipo", "Agência", "Projeto", "UF", "Região", "Leilão", "Ano 1 (premissa)", "Data-base", "TIR (%)",
-            "Capex pub.", "Capex MEF", "Opex pub.", "Opex MEF", "Receita", "EBITDA MEF", "MEF", "Fonte do resumo", "Observação"]
+    cols = ["Status", "Tipo", "Agência", "Projeto", "UF", "Região", "Leilão", "Ano 1 (premissa)", "Data-base",
+            "TIR estudo (%)", "Capex pub.", "Capex MEF", "Opex pub.", "Opex MEF", "Receita", "EBITDA MEF", "MEF",
+            "Fonte do resumo", "Observação"]
     nf = {c: st.column_config.NumberColumn(format="%.2f") for c in
-          ("Capex pub.", "Capex MEF", "Opex pub.", "Opex MEF", "Receita", "EBITDA MEF", "TIR (%)")}
+          ("Capex pub.", "Capex MEF", "Opex pub.", "Opex MEF", "Receita", "EBITDA MEF", "TIR estudo (%)")}
     st.dataframe(show[cols].sort_values(["Status", "Projeto"]), hide_index=True, width="stretch", column_config=nf)
-    st.caption("'pub.' = total publicado na página do projeto; 'MEF' = soma das séries anuais do modelo. Podem diferir: "
-               "o MEF pode ser mais recente que a página (ex.: Rota Portuária do Sul pós-audiência, data-base jan/26) ou "
-               "classificar itens de outra forma. Opex do MEF = custos e despesas operacionais (+ outras despesas e "
-               "seguros/garantias, quando o modelo separa). Sem MEF público extraído: Polo Goiânia (MEF da AP 01/2024 "
-               "no ParticipANTT não baixou), Circuito das Águas (data room da SPI exige cadastro) e as otimizações da "
-               "Litoral Sul, Planalto Sul e Transbrasiliana (ainda em negociação no TCU).")
+    st.caption(f"Valores em R$ bi ({nota_base}). 'pub.' = total publicado na página do projeto; 'MEF' = soma das séries "
+               "anuais do modelo. Podem diferir: o MEF pode ser mais recente que a página (ex.: Rota Portuária do Sul "
+               "pós-audiência, data-base jan/26) ou classificar itens de outra forma. Opex do MEF = custos e despesas "
+               "operacionais (+ outras despesas e seguros/garantias, quando o modelo separa). Sem MEF público extraído: "
+               "Polo Goiânia, Circuito das Águas e as otimizações da Litoral Sul, Planalto Sul e Transbrasiliana.")
 
-    # ---- séries anuais
-    if m.empty:
+    if fluxo.empty:
         st.info("Nenhum projeto filtrado tem MEF com série anual.")
         return
+    un = "R$ mi " + (f"a preços de {rot_mes(per_base)}" if termos == "Real" else "nominais")
+
+    # ---- fluxos anuais
     st.subheader("Fluxos anuais previstos nos estudos (MEF)")
     a1, a2 = st.columns([1, 1])
     visao = a1.radio("Agrupar por", ["Projeto", "Região"], horizontal=True, key="pf_vis")
-    serie = a2.selectbox("Indicador", ["capex", "opex", "receita", "ebitda", "veq_milhoes"],
-                         format_func=lambda s: ROT_SERIE[s], key="pf_serie")
-    d = m[m.serie_g == serie]
+    serie = a2.selectbox("Indicador", ["capex", "opex", "receita", "ebitda", "da", "ir", "fcff", "veq_milhoes"],
+                         format_func=lambda s: {**ROT_SERIE, "da": "Depreciação e amortização",
+                                                "ir": "IR/CSLL desalavancado (cálculo próprio)",
+                                                "fcff": "Fluxo de caixa livre do projeto (cálculo próprio)"}[s],
+                         key="pf_serie")
+    col_v = "veq_milhoes" if serie == "veq_milhoes" else serie + "_v"
+    d = fluxo[["id_pipeline", "lote", "ano", col_v]].rename(columns={col_v: "valor"})
     if visao == "Região":
-        # m já está ponderado pela fração das regiões filtradas: desfaz e reparte por região
-        d = d.assign(valor=d.valor / d.id_pipeline.map(peso_proj).fillna(1))
         d = d.merge(w.groupby(["id_pipeline", "regiao"], as_index=False).peso.sum(), on="id_pipeline")
         d = d.assign(valor=d.valor * d.peso, grupo=d.regiao)
     else:
-        d = d.assign(grupo=d.lote)
+        d = d.assign(valor=d.valor * d.id_pipeline.map(peso_proj).fillna(1), grupo=d.lote)
     g = d.groupby(["ano", "grupo"], as_index=False).valor.sum()
-    un = "milhões de VEQ" if serie == "veq_milhoes" else ("R$ mi " + {BASES[0]: "(preços da data-base de cada estudo)",
-                                                                     BASES[1]: f"(preços de {ult_ipca})",
-                                                                     BASES[2]: "(nominais)"}[base])
+    un_s = "milhões de VEQ" if serie == "veq_milhoes" else un
     if serie == "veq_milhoes":
-        fig = px.line(g, x="ano", y="valor", color="grupo", markers=False, labels={"ano": "", "valor": un, "grupo": ""})
+        fig = px.line(g, x="ano", y="valor", color="grupo", labels={"ano": "", "valor": un_s, "grupo": ""})
     else:
-        fig = px.bar(g, x="ano", y="valor", color="grupo", labels={"ano": "", "valor": un, "grupo": ""})
-        fig.update_layout(barmode="stack")
-    fig.update_layout(title=f"{ROT_SERIE[serie]} por ano civil — {un}", height=430, legend=dict(orientation="h", y=-0.2))
+        fig = px.bar(g, x="ano", y="valor", color="grupo", labels={"ano": "", "valor": un_s, "grupo": ""})
+        fig.update_layout(barmode="relative")
+    fig.update_layout(title=f"{ROT_SERIE.get(serie, serie)} por ano civil — {un_s}", height=430,
+                      legend=dict(orientation="h", y=-0.2))
     st.plotly_chart(fig, width="stretch")
-    st.caption("Ano civil = ano 1 presumido + ano de concessão − 1 (premissa: assunção no ano seguinte ao leilão; "
-               f"projetos em estudo a partir de {ano_estudo}). Nominal: nível de preços no meio de cada ano. "
-               "Tráfego = veículos equivalentes pedagiados no ano conforme o modelo (soma das praças/pórticos) — "
-               "conceito do próprio MEF, compare projetos com cuidado.")
+    st.caption("Ano civil = ano 1 presumido + ano de concessão − 1 (assunção no ano seguinte ao leilão; projetos em estudo "
+               f"a partir de {ano_estudo}). Nominal: nível de preços no meio de cada ano. Tráfego = veículos equivalentes "
+               "pedagiados no ano conforme o modelo (soma das praças/pórticos) — conceito do próprio MEF.")
 
-    # ---- consolidado por região (todos os projetos filtrados: MEF quando há, senão o número publicado)
+    # ---- fluxo de caixa do projeto e furo de caixa
+    st.subheader("Fluxo de caixa livre do projeto (desalavancado) e furo de caixa — cálculo próprio")
+    fx = fluxo.assign(fcff_p=fluxo.fcff_v * fluxo.peso)
+    agg = fx.groupby("ano", as_index=False).agg(ebitda=("ebitda_v", "sum"), ir=("ir_v", "sum"), capex=("capex_v", "sum"),
+                                                fcff=("fcff_p", "sum"))
+    agg["acumulado"] = agg.fcff.cumsum()
+    fig2 = px.bar(agg, x="ano", y="fcff", labels={"ano": "", "fcff": un})
+    fig2.add_scatter(x=agg.ano, y=agg.acumulado, mode="lines", name="FCFF acumulado", line=dict(width=3))
+    fig2.update_layout(title=f"FCFF anual e acumulado — {len(fx.id_pipeline.unique())} projeto(s) com MEF — {un}",
+                       height=420, legend=dict(orientation="h", y=-0.2))
+    st.plotly_chart(fig2, width="stretch")
+
+    def irr(v):
+        v = np.asarray(v, dtype=float)
+        if not (v < 0).any() or not (v > 0).any():
+            return np.nan
+        lo, hi = -0.9, 1.0
+        f = lambda r: float(np.sum(v / (1 + r) ** np.arange(len(v))))  # noqa: E731
+        if f(lo) * f(hi) > 0:
+            return np.nan
+        for _ in range(200):
+            mid = (lo + hi) / 2
+            if f(lo) * f(mid) <= 0:
+                hi = mid
+            else:
+                lo = mid
+        return mid
+
+    linhas = []
+    for pid, g in fluxo.sort_values("ano").groupby("id_pipeline"):
+        cum = (g.fcff_v * g.peso).cumsum().to_numpy()
+        i_min = int(np.argmin(cum))
+        pos = np.where((cum >= 0) & (np.arange(len(cum)) > i_min))[0]
+        fcff_real_db = (g.fcff_n / g.k_nom).to_numpy()  # FCFF a preços da data-base -> TIR real comparável ao estudo
+        linhas.append({"Projeto": g.lote.iloc[0], "Furo máximo (R$ bi)": -min(0.0, cum[i_min]) / 1000,
+                       "Ano do furo máximo": int(g.ano.iloc[i_min]) if cum[i_min] < 0 else None,
+                       "Anos com FCFF < 0": int((g.fcff_v < 0).sum()),
+                       "Payback (ano civil)": int(g.ano.iloc[pos[0]]) if len(pos) else None,
+                       "IR/CSLL no prazo (R$ bi)": (g.ir_v * g.peso).sum() / 1000,
+                       "IR do MEF (R$ bi)": (g.ir_modelo_v * g.peso).sum() / 1000 if g.ir_modelo.notna().any() else np.nan,
+                       "Alíquota efetiva (%)": g.aliq_ef.iloc[0] * 100, "D&A": g.da_fonte.iloc[0],
+                       "TIR real do FCFF (%)": irr(fcff_real_db) * 100,
+                       "TIR nominal do FCFF (%)": irr(g.fcff_n.to_numpy()) * 100,
+                       "TIR do estudo (%)": float(sel.loc[sel.id_pipeline == pid, "tir"].iloc[0]) * 100
+                       if pd.notna(sel.loc[sel.id_pipeline == pid, "tir"].iloc[0]) else np.nan})
+    cum_t = agg.acumulado.to_numpy()
+    i_t = int(np.argmin(cum_t))
+    pos_t = np.where((cum_t >= 0) & (np.arange(len(cum_t)) > i_t))[0]
+    linhas.append({"Projeto": "TOTAL (projetos filtrados com MEF)", "Furo máximo (R$ bi)": -min(0.0, cum_t[i_t]) / 1000,
+                   "Ano do furo máximo": int(agg.ano.iloc[i_t]) if cum_t[i_t] < 0 else None,
+                   "Payback (ano civil)": int(agg.ano.iloc[pos_t[0]]) if len(pos_t) else None,
+                   "IR/CSLL no prazo (R$ bi)": (fx.ir_v * fx.peso).sum() / 1000})
+    tf = pd.DataFrame(linhas)
+    st.dataframe(tf, hide_index=True, width="stretch",
+                 column_config={c: st.column_config.NumberColumn(format="%.2f") for c in tf.columns
+                                if c.endswith("(R$ bi)") or c.endswith("(%)")})
+    st.caption("Cálculo próprio a partir do MEF: FCFF = EBITDA − IR/CSLL desalavancado − capex (capital de giro "
+               "desprezado). IR/CSLL calculado em termos nominais sobre EBIT = EBITDA − D&A, com compensação de prejuízo "
+               f"fiscal limitada a {trava:.0%} do lucro do ano, e depois levado para a base escolhida. Furo de caixa = "
+               "menor valor do FCFF acumulado (sem desconto) — o quanto de capital próprio + dívida o projeto precisa "
+               "antes de se pagar; payback = ano em que o acumulado volta a ficar positivo. No total, os furos se "
+               "compensam entre projetos (soma dos fluxos, não dos furos). TIR real do FCFF a preços da data-base do "
+               "estudo, para comparar com a TIR do estudo (real, desalavancada): diferenças vêm de D&A, regime de IR, "
+               "capital de giro, verbas e aportes que o modelo trata e aqui não. 'IR do MEF' = tributos do fluxo do "
+               "projeto no modelo 'Lotes Rodoviários', quando existe.")
+
+    # ---- consolidado por região
     st.subheader("Consolidado por região")
-    base_r = t[["id_pipeline", "peso", "capex_x", "opex_x", "receita_x", "ebitda_mef"]].copy()
-    for c in ("capex_x", "opex_x", "receita_x", "ebitda_mef"):
-        base_r[c] = base_r[c] / base_r.peso  # volta ao projeto inteiro e reparte por região abaixo
+    base_r = t[["id_pipeline", "peso", "capex_x", "opex_x", "receita_x", "ebitda_mef", "ir_mef", "fcff_mef"]].copy()
+    vals = ["capex_x", "opex_x", "receita_x", "ebitda_mef", "ir_mef", "fcff_mef"]
+    for c in vals:
+        base_r[c] = base_r[c] / base_r.peso
     rr = w.groupby(["id_pipeline", "regiao"], as_index=False).peso.sum().merge(base_r.drop(columns="peso"), on="id_pipeline")
-    for c in ("capex_x", "opex_x", "receita_x", "ebitda_mef"):
+    for c in vals:
         rr[c] = rr[c] * rr.peso
     rr = rr.groupby("regiao").agg(projetos=("id_pipeline", "nunique"), capex=("capex_x", "sum"), opex=("opex_x", "sum"),
                                   receita=("receita_x", lambda x: x.sum(min_count=1)),
-                                  ebitda=("ebitda_mef", lambda x: x.sum(min_count=1))).reset_index()
-    rr.columns = ["Região", "Projetos", "Capex (R$ bi)", "Opex (R$ bi)", "Receita bruta (R$ bi)", "EBITDA MEF (R$ bi)"]
+                                  ebitda=("ebitda_mef", lambda x: x.sum(min_count=1)),
+                                  ir=("ir_mef", lambda x: x.sum(min_count=1)),
+                                  fcff=("fcff_mef", lambda x: x.sum(min_count=1))).reset_index()
+    rr.columns = ["Região", "Projetos", "Capex (R$ bi)", "Opex (R$ bi)", "Receita bruta (R$ bi)", "EBITDA MEF (R$ bi)",
+                  "IR desalav. (R$ bi)", "FCFF (R$ bi)"]
     st.dataframe(rr, hide_index=True, width="stretch",
                  column_config={c: st.column_config.NumberColumn(format="%.2f") for c in rr.columns[2:]})
-    st.caption("Mesma base dos totais acima (MEF quando há; senão o número publicado), rateada por região pela extensão "
-               "do traçado em cada UF (cálculo próprio). Receita e EBITDA só existem para projetos com MEF (e receita "
-               "também para o Circuito das Águas, pela apresentação da SPI).")
-    wide = m.pivot_table(index=["lote", "ano_concessao", "ano"], columns="serie_g", values="valor", aggfunc="sum").reset_index()
-    st.download_button("Baixar (Excel)", excel_bytes({"resumo": show[cols], "anual": wide, "por_regiao": rr}),
-                       "pipeline_financeiro.xlsx", key="pf_dl")
+    st.caption(f"{nota_base}. Capex/opex/receita: MEF quando há, senão o número publicado; EBITDA, IR e FCFF só de "
+               "projetos com MEF. Rateio por região pela extensão do traçado em cada UF (cálculo próprio).")
+    wide = fluxo[["lote", "ano_concessao", "ano", "capex_v", "opex_v", "receita_v", "ebitda_v", "da_v", "ebit_v", "ir_v",
+                  "fcff_v", "veq_milhoes"]].rename(columns=lambda c: c[:-2] if c.endswith("_v") else c)
+    st.download_button("Baixar (Excel)", excel_bytes({"resumo": show[cols], "fluxo_anual": wide, "fcff_furo": tf,
+                                                      "por_regiao": rr}), "pipeline_financeiro.xlsx", key="pf_dl")

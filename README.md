@@ -46,6 +46,11 @@ tipo (nova/otimização), região e projeto. Dados em `pipeline/`:
   do data room público da ANTT (SharePoint, pasta compartilhada de cada projeto) no navegador: modelo "Lotes Rodoviários"
   (aba FluxoCaixa + CronFinanAtivos) ou modelo Infra S.A. (aba FS/1.1 FS + Tráfego/2.1 Receita), linhas achadas pelo
   rótulo; R$ milhões a preços da data-base do estudo, por ano de concessão. Atualizar quando sair MEF novo (pós-AP/edital).
+A aba também calcula (cálculo próprio) o IR/CSLL desalavancado — EBIT = EBITDA − D&A (D&A modelada do MEF, série
+`da`, ou estimada linear sobre o capex nominal até o fim do prazo), alíquota de 34% (ou 15,25% com redução SUDAM/SUDENE,
+opcional), compensação de prejuízo limitada a 30% do lucro, em termos nominais —, o FCFF (EBITDA − IR − capex) e o furo de
+caixa (mínimo do FCFF acumulado), o payback e a TIR real do FCFF para comparar com a do estudo. Botão Real/Nominal: real
+a preços de um mês escolhido (último IPCA, dezembros anteriores ou, com um projeto só, a data-base do estudo).
 Cálculo próprio: ano civil = ano 1 presumido + ano de concessão − 1 (edital: ano seguinte ao leilão; estudo: ano escolhido
 na aba), preços de hoje pelo IPCA, nominal com IPCA realizado + Focus + IPCA de longo prazo, rateio regional pela extensão
 do traçado em cada UF.
