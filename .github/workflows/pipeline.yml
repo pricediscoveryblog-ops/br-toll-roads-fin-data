@@ -1,0 +1,48 @@
+name: pipeline-leiloes
+
+# Regenera geo/pipeline.geojson (traçado preliminar dos leilões de NOVAS concessões ANTT/ARTESP para o mapa)
+# e geo/pipeline_monitor.json (projetos listados hoje na página "Novos projetos" da ANTT).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/gerar_pipeline.py"
+      - "geo/pipeline_leiloes.csv"
+      - "geo/pipeline_trechos.csv"
+      - ".github/workflows/pipeline.yml"
+  schedule:
+    - cron: "17 12 * * 1"   # segundas, 09:17 BRT (depois do workflow de traçados)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pipeline-leiloes
+  cancel-in-progress: true
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependências
+        run: pip install -q "pandas>=2.2" "pyarrow>=15" "shapely>=2.0"
+      - name: Gerar pipeline
+        run: python scripts/gerar_pipeline.py
+      - name: Commitar se mudou
+        run: |
+          git config user.name "pipeline-bot"
+          git config user.email "pipeline-bot@users.noreply.github.com"
+          git add geo/pipeline.geojson
+          if [ -f geo/pipeline_monitor.json ]; then git add geo/pipeline_monitor.json; fi
+          if git diff --cached --quiet; then echo "sem mudança"; exit 0; fi
+          git commit -q -m "geo: pipeline de leilões $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do
+            git pull -q --rebase origin main && git push -q && exit 0
+            sleep 5
+          done
+          exit 1
