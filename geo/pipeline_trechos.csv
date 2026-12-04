@@ -22,3 +22,9 @@ P-ANTT-POLOGO;osm;GO-060;GO;;;-16.80,-51.20,-16.30,-49.22;Goiânia -> Iporá (en
 P-ANTT-POLOGO;osm;GO-070;GO;;;-16.72,-50.20,-15.85,-49.22;Goiânia -> Goiás (entr. GO-164): OpenStreetMap, ref GO-070, recorte na caixa da região
 P-ANTT-POLOGO;osm;GO-080;GO;;;-16.70,-49.45,-15.25,-48.95;Goiânia -> Goianésia (entr. BR-251/GO-230): OpenStreetMap, ref GO-080, recorte na caixa da região
 P-ARTESP-CAGUAS;osm-sp;SP-008|SP-063|SP-095|SP-107|SP-133|SP-147|SP-324|SP-332|SP-340|SP-342|SP-354|SP-360;SP;;;-23.25,-47.30,-21.85,-46.30;Rodovias citadas pela SPI no lote: OpenStreetMap na região do Circuito das Águas, descontados os trechos já concedidos do mapa (inclui Renovias/Rota Mogiana), sem km oficiais publicados
+P-ANTT-PEQUI;snv;BR-060;DF;0;31.9;;Brasília (entr. BR-251/DF-001) -> divisa DF/GO
+P-ANTT-PEQUI;snv;BR-060;GO;0;139.4;;Divisa DF/GO -> Viaduto Aldeia do Vale (Goiânia), km 94,2-139,4 coincide com a BR-153
+P-ANTT-PEQUI;snv;BR-153;GO;490.4;533.3;;Viaduto Aldeia do Vale -> entr. GO-219 (Hidrolândia), Contorno de Goiânia (43,5 km, obra nova) sem traçado
+P-ANTT-LITSUL;concessao;F-ALS;PR/SC;;;;Mesmo traçado do contrato vigente da Autopista Litoral Sul (geo/tracados.geojson)
+P-ANTT-PLASUL;concessao;F-APS;PR/SC;;;;Mesmo traçado do contrato vigente da Autopista Planalto Sul (geo/tracados.geojson)
+P-ANTT-TBRA;concessao;F-TBRA;SP;;;;Mesmo traçado do contrato vigente da Transbrasiliana (geo/tracados.geojson)
