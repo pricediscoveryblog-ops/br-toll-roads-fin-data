@@ -1,0 +1,41 @@
+{
+ "lido_em": "2026-12-04",
+ "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias",
+ "projetos": {
+  "BR-116-324-BA": {
+   "nome": "BR-116/324/BA (Rota 2 de julho)",
+   "grupo": "edital",
+   "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias/BR-116-324-BA"
+  },
+  "copy_of_rodovias2013contratacao-bndes-6-700m-2013lotes-centro-oeste-e-norte": {
+   "nome": "BR-070/174/364/MT/RO - CN3 (Rota Agro Central)       Área de atuação: Centro-Oeste e Norte Extensão: 2.570 Km",
+   "grupo": "edital",
+   "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias/copy_of_rodovias2013contratacao-bndes-6-700m-2013lotes-centro-oeste-e-norte"
+  },
+  "BR-116_392_RS - Rota Portuaria do Sul": {
+   "nome": "BR-116/392/RS - Rota Portuária do Sul",
+   "grupo": "estudo",
+   "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias/BR-116_392_RS%20-%20Rota%20Portuaria%20do%20Sul"
+  },
+  "lotes-rio-grande-do-sulrodovias-contratacao-bndes-6.700-km": {
+   "nome": "BR-116/158/392/290/RS - Rota Integração do Sul       Área de atuação: Rio Grande do Sul Extensão: 667,4 km",
+   "grupo": "estudo",
+   "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias/lotes-rio-grande-do-sulrodovias-contratacao-bndes-6.700-km"
+  },
+  "PoloGoiania-GO-020-GO-060-GO-070-GO-080": {
+   "nome": "Polo Goiânia",
+   "grupo": "estudo",
+   "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias/PoloGoiania-GO-020-GO-060-GO-070-GO-080"
+  },
+  "rodovias-santa-catarina": {
+   "nome": "Rodovias - Santa Catarina - Lote 1       Área de atuação: SC Extensão: 515,600 km",
+   "grupo": "estudo",
+   "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias/rodovias-santa-catarina"
+  },
+  "copy_of_rodovias-santa-catarina": {
+   "nome": "Rodovias - Santa Catarina - Lote 3       Área de atuação: SC Extensão: 166,0 km",
+   "grupo": "estudo",
+   "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias/copy_of_rodovias-santa-catarina"
+  }
+ }
+}
