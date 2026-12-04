@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 
 RAIZ = Path(__file__).resolve().parent
 ARQ_RESUMO = RAIZ / "pipeline" / "financeiro_resumo.csv"
@@ -450,6 +452,42 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
                "estudo, para comparar com a TIR do estudo (real, desalavancada): diferenças vêm de D&A, regime de IR, "
                "capital de giro, verbas e aportes que o modelo trata e aqui não. 'IR do MEF' = tributos do fluxo do "
                "projeto no modelo 'Lotes Rodoviários', quando existe.")
+
+    # ---- ciclo de investimento: do ano 1 até o ano do furo máximo de cada projeto
+    st.subheader("Ciclo de investimento (até o ano do furo máximo) — cálculo próprio")
+    fim_ciclo = {}
+    for pid, g in fluxo.sort_values("ano").groupby("id_pipeline"):
+        cum = g.fcff_v.cumsum().to_numpy()
+        fim_ciclo[pid] = int(g.ano.iloc[int(np.argmin(cum))])
+    ciclo = fluxo[fluxo.ano <= fluxo.id_pipeline.map(fim_ciclo)].assign(capex_p=lambda x: x.capex_v * x.peso)
+    opc_ciclo = ["Conjunto filtrado (soma dos projetos com MEF)"] + sorted(ciclo.lote.unique())
+    escolha = st.selectbox("Ciclo de investimento de", opc_ciclo, key="pf_ciclo")
+    cc = ciclo if escolha == opc_ciclo[0] else ciclo[ciclo.lote == escolha]
+    cap_ano = cc.groupby(["ano", "lote"], as_index=False).capex_p.sum()
+    tot_ano = cc.groupby("ano").capex_p.sum().sort_index()
+    pct = tot_ano.cumsum() / tot_ano.sum() * 100 if tot_ano.sum() else tot_ano * 0
+    fig3 = make_subplots(specs=[[{"secondary_y": True}]])
+    for lote, gl in cap_ano.groupby("lote"):
+        fig3.add_trace(go.Bar(x=gl.ano, y=gl.capex_p, name=lote), secondary_y=False)
+    fig3.add_trace(go.Scatter(x=pct.index, y=pct.values, name="Capex acumulado no ciclo (%)", mode="lines+markers+text",
+                              text=[f"{v:.0f}%" for v in pct.values], textposition="top center",
+                              line=dict(width=3, color="#E4007C")), secondary_y=True)
+    fig3.update_layout(barmode="stack", height=440, legend=dict(orientation="h", y=-0.2),
+                       title=f"Capex por ano no ciclo de investimento — {un} (barras) e % acumulado (linha)")
+    fig3.update_yaxes(title_text=un, secondary_y=False)
+    fig3.update_yaxes(title_text="% do capex do ciclo", range=[0, 110], secondary_y=True)
+    st.plotly_chart(fig3, width="stretch")
+    cap_total = (fluxo.capex_v * fluxo.peso)[fluxo.id_pipeline.isin(cc.id_pipeline.unique())].sum()
+    resumo_ciclo = ", ".join(f"{fluxo.loc[fluxo.id_pipeline == i, 'lote'].iloc[0]}: {int(fluxo.loc[fluxo.id_pipeline == i, 'ano'].min())}–{a}"
+                             for i, a in fim_ciclo.items() if i in set(cc.id_pipeline))
+    st.caption(
+               f"Capex do ciclo: R$ {tot_ano.sum() / 1000:.2f} bi ".replace(".", ",")
+               + ("(a preços de " + rot_mes(per_base) + "), " if termos == "Real" else "(nominais), ")
+               + 
+               f"{(tot_ano.sum() / cap_total * 100 if cap_total else 0):.0f}% do capex total do prazo desses projetos. "
+               f"Ciclo de cada projeto = do ano 1 ao ano do furo máximo de caixa (ano em que o FCFF acumulado é mínimo — "
+               f"normalmente o último ano do ciclo de investimentos): {resumo_ciclo}. Calendário pela premissa de ano 1; "
+               "no conjunto, os ciclos de projetos diferentes se sobrepõem no tempo.")
 
     # ---- consolidado por região
     st.subheader("Consolidado por região")
