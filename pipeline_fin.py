@@ -465,10 +465,10 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
                        "IR/CSLL no prazo (R$ bi)": (g.ir_v * g.peso).sum() / 1000,
                        "IR do MEF (R$ bi)": (g.ir_modelo_v * g.peso).sum() / 1000 if g.ir_modelo.notna().any() else np.nan,
                        "Alíquota efetiva (%)": g.aliq_ef.iloc[0] * 100, "D&A": g.da_fonte.iloc[0],
-                       "TIR real do FCFF (%)": irr(fcff_real_db) * 100,
-                       "TIR real sem deságio/sobrecusto (%)": irr((g.fcff_b_n / g.k_nom).to_numpy()) * 100,
-                       "TIR nominal do FCFF (%)": irr(g.fcff_n.to_numpy()) * 100,
-                       "TIR do estudo (%)": float(sel.loc[sel.id_pipeline == pid, "tir"].iloc[0]) * 100
+                       "_tir_cen": irr(fcff_real_db) * 100,
+                       "_tir_base": irr((g.fcff_b_n / g.k_nom).to_numpy()) * 100,
+                       "_tir_nom": irr(g.fcff_n.to_numpy()) * 100,
+                       "_tir_ed": float(sel.loc[sel.id_pipeline == pid, "tir"].iloc[0]) * 100
                        if pd.notna(sel.loc[sel.id_pipeline == pid, "tir"].iloc[0]) else np.nan})
     cum_t = agg.acumulado.to_numpy()
     i_t = int(np.argmin(cum_t))
@@ -479,10 +479,14 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
                    "Δ furo (R$ bi)": (-min(0.0, cum_t[i_t]) + min(0.0, cum_tb.min())) / 1000,
                    "Ano do furo máximo": int(agg.ano.iloc[i_t]) if cum_t[i_t] < 0 else None,
                    "Payback (ano civil)": int(agg.ano.iloc[pos_t[0]]) if len(pos_t) else None,
-                   "IR/CSLL no prazo (R$ bi)": (fx.ir_v * fx.peso).sum() / 1000})
+                   "IR/CSLL no prazo (R$ bi)": (fx.ir_v * fx.peso).sum() / 1000,
+                   # TIR do conjunto: fluxos somados na base da tela (real no ano-base escolhido ou nominal)
+                   "_tir_cen": irr(agg.fcff.to_numpy()) * 100, "_tir_base": irr(agg.fcff_b.to_numpy()) * 100})
     tf = pd.DataFrame(linhas)
+    tirs = tf[["Projeto", "_tir_ed", "_tir_base", "_tir_cen", "_tir_nom"]].copy()
+    tf = tf.drop(columns=[c for c in tf.columns if c.startswith("_")])
     if not cenario:
-        tf = tf.drop(columns=["Furo do estudo (R$ bi)", "Δ furo (R$ bi)", "TIR real sem deságio/sobrecusto (%)"])
+        tf = tf.drop(columns=["Furo do estudo (R$ bi)", "Δ furo (R$ bi)"])
     st.dataframe(tf, hide_index=True, width="stretch",
                  column_config={c: st.column_config.NumberColumn(format="%.2f") for c in tf.columns
                                 if c.endswith("(R$ bi)") or c.endswith("(%)")})
@@ -494,10 +498,37 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
                f"fiscal limitada a {trava:.0%} do lucro do ano, e depois levado para a base escolhida. Furo de caixa = "
                "menor valor do FCFF acumulado (sem desconto) — o quanto de capital próprio + dívida o projeto precisa "
                "antes de se pagar; payback = ano em que o acumulado volta a ficar positivo. No total, os furos se "
-               "compensam entre projetos (soma dos fluxos, não dos furos). TIR real do FCFF a preços da data-base do "
-               "estudo, para comparar com a TIR do estudo (real, desalavancada): diferenças vêm de D&A, regime de IR, "
-               "capital de giro, verbas e aportes que o modelo trata e aqui não. 'IR do MEF' = tributos do fluxo do "
+               "compensam entre projetos (soma dos fluxos, não dos furos). A TIR de cada projeto está na tabela "
+               "a seguir. 'IR do MEF' = tributos do fluxo do "
                "projeto no modelo 'Lotes Rodoviários', quando existe.")
+
+    # ---- TIR do projeto: edital x após deságio e sobrecusto
+    st.subheader("TIR do projeto: edital/estudo × após deságio e sobrecusto")
+    tirs["Δ cenário (p.p.)"] = tirs._tir_cen - tirs._tir_base
+    tirs["TIR do edital ajustada pelo cenário (%)"] = tirs._tir_ed + tirs["Δ cenário (p.p.)"]
+    tt = tirs.rename(columns={"_tir_ed": "TIR edital/estudo (%)", "_tir_base": "TIR real própria, sem cenário (%)",
+                              "_tir_cen": "TIR real própria, com cenário (%)", "_tir_nom": "TIR nominal, com cenário (%)"})
+    tt = tt[["Projeto", "TIR edital/estudo (%)", "TIR real própria, sem cenário (%)", "TIR real própria, com cenário (%)",
+             "Δ cenário (p.p.)", "TIR do edital ajustada pelo cenário (%)", "TIR nominal, com cenário (%)"]]
+    st.dataframe(tt, hide_index=True, width="stretch",
+                 column_config={c: st.column_config.NumberColumn(format="%.2f") for c in tt.columns if c != "Projeto"})
+    gt = tt[tt.Projeto != tt.Projeto.iloc[-1]].melt(
+        id_vars="Projeto", value_vars=["TIR edital/estudo (%)", "TIR do edital ajustada pelo cenário (%)"],
+        var_name="serie", value_name="TIR (%)")
+    gt["serie"] = gt["serie"].map({"TIR edital/estudo (%)": "Edital/estudo",
+                                   "TIR do edital ajustada pelo cenário (%)": "Após deságio e sobrecusto"})
+    fig_t = px.bar(gt, x="Projeto", y="TIR (%)", color="serie", barmode="group", text_auto=".1f",
+                   labels={"serie": ""},
+                   color_discrete_map={"Edital/estudo": "#7FB3D5", "Após deságio e sobrecusto": "#E4007C"})
+    fig_t.update_layout(title=f"TIR real do projeto — deságio {des:.1%}, sobrecusto de capex {sob:.1%}".replace(".", ","),
+                        height=420, legend=dict(orientation="h", y=-0.3), xaxis_title="")
+    st.plotly_chart(fig_t, width="stretch")
+    st.caption("TIR edital/estudo: a publicada pela ANTT (real, desalavancada, na tarifa-teto). TIR própria: TIR do FCFF "
+               "calculado aqui (cálculo próprio) a preços da data-base do estudo, sem e com o cenário de deságio e "
+               "sobrecusto. Como o FCFF próprio não reproduz exatamente o modelo da ANTT (capital de giro, verbas, regime "
+               "de IR), a 'TIR do edital ajustada' aplica à TIR publicada a variação (p.p.) que o cenário provoca no "
+               "cálculo próprio — conclusão própria, não número oficial. Linha TOTAL: TIR dos fluxos somados na base "
+               "da tela (" + ("real a preços de " + rot_mes(per_base) if termos == "Real" else "nominal") + ").")
 
     # ---- ciclo de investimento: do ano 1 até o ano do furo máximo de cada projeto
     st.subheader("Ciclo de investimento (até o ano do furo máximo) — cálculo próprio")
