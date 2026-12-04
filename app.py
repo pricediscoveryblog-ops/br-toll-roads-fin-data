@@ -114,6 +114,7 @@ st._pd_graficos_ajustados = True
 
 import macro_aba
 import pipeline_fin
+import mef_spe
 
 st.set_page_config(page_title="BR Toll Roads Fin Data", page_icon="🛣️", layout="wide")
 RAW = "https://raw.githubusercontent.com/pricediscoveryblog-ops/"
@@ -2420,6 +2421,13 @@ with aba_op:
                 tab_f = d[[c_ for c_ in cols_f if c_ in d.columns]]
                 st.dataframe(tab_f, hide_index=True, width="stretch")
                 baixar_botao(tab_f, f"financeiro_{op}_{d.tipo.iloc[0]}")
+
+    # ---- realizado (CVM) x estudo (MEF do leilão)
+    if not fin.empty:
+        try:
+            mef_spe.secao(st, op, nomes.get(op, op), fin, pasta_macro(), baixar_botao)
+        except Exception as e_:  # noqa: BLE001
+            st.caption(f"Comparação com o MEF indisponível ({e_}).")
 
     # ---- tempo restante da SPE x demais SPEs do grupo (média simples e ponderada pelo EBITDA)
     if pz_op is not None and str(pz_op.get("situacao", "") or "") and info["grupo"] != SEM_GRUPO:
