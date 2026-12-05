@@ -135,6 +135,42 @@ def capex_futuro(meta_r: pd.Series, ser: pd.DataFrame, idx: pd.Series, ano_ini: 
     return fut.head(n), float(fut.sum()), float(fut.head(n).sum())
 
 
+def carregar_focus(pasta_m: Path) -> tuple[dict, pd.Timestamp | None]:
+    """Mediana mais recente do Focus para o IPCA de cada ano ({ano: % a.a.}) e a data da pesquisa."""
+    try:
+        foc = pd.read_csv(Path(pasta_m) / "focus_anual.csv", parse_dates=["data"])
+        foc = foc[foc["indicador"].eq("IPCA")]
+        foc = foc[foc["data"].eq(foc["data"].max())]
+        return dict(zip(foc["ano_ref"].astype(int), foc["mediana"].astype(float))), foc["data"].max()
+    except Exception:  # noqa: BLE001
+        return {}, None
+
+
+def capex_futuro_nominal(meta_r: pd.Series, ser: pd.DataFrame, idx: pd.Series, ano_ini: int, focus: dict,
+                         ipca_lp: float) -> pd.Series:
+    """Capex do MEF por ano civil a partir de ano_ini em R$ nominais: cada mês sai da data-base para o nível de preços
+    daquele mês — IPCA realizado até o último mês publicado e, depois, a mediana do Focus para o ano (IPCA de longo
+    prazo após o horizonte do Focus), aplicada mês a mês."""
+    s = ser[ser["id"] == meta_r["id"]].pivot_table(index="ano_concessao", columns="serie", values="valor").sort_index()
+    cap = s.reindex(columns=["capex"]).fillna(0.0)["capex"]
+    M = meses_concessao(meta_r["inicio_contrato"], int(cap.index.max()))
+    M["capex"] = M["ano_concessao"].map(cap / 12).fillna(0.0)
+    ult = idx.index[-1]
+    niv, f, cur = {}, 1.0, ult
+    for per in sorted(set(M["data"].dt.to_period("M"))):
+        if per <= ult:
+            niv[per] = float(idx.get(per, idx[idx.index <= per].iloc[-1] if (idx.index <= per).any() else idx.iloc[0]))
+            continue
+        while cur < per:
+            cur = cur + 1
+            f *= (1 + focus.get(cur.year, ipca_lp) / 100) ** (1 / 12)
+        niv[per] = float(idx.iloc[-1]) * f
+    base = float(idx.get(pd.Period(meta_r["data_base"], "M"), np.nan))
+    M["nom"] = M["capex"] * M["data"].dt.to_period("M").map(niv) / base
+    g = M.groupby("ano")["nom"].sum()
+    return g[g.index >= ano_ini]
+
+
 def _fmt(x: float, nd: int = 0) -> str:
     return "—" if pd.isna(x) else f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
@@ -173,8 +209,10 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
     ini = pd.Timestamp(m["inicio_contrato"])
     fa = fin[(fin["id"] == op) & (fin["tipo"] == "anual")]
     c = comparar(m, ser, fa, idx, traf)
+    otim = "otimizado" in str(m["leilao"]).lower()
+    orig_ini = "data do termo aditivo de otimização (ficha da ANTT)" if otim else "data de assunção, ficha da ANTT"
     st.caption(f"MEF de referência a preços de {db_txt} · {m['leilao']}. Ano 1 de concessão a partir de "
-               f"{ini:%d/%m/%Y} (data de assunção, ficha da ANTT).")
+               f"{ini:%d/%m/%Y} ({orig_ini}).")
 
     # ---------- box: capex esperado (MEF) para os próximos anos
     ult_dfp = int(pd.to_datetime(fa["dt_fim"]).dt.year.max()) if not fa.empty else idx.index[-1].year - 1
@@ -184,21 +222,38 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
     # diferença acumulada levada a preços de hoje (cada ano deflacionado pela média do IPCA do ano)
     gap = float(((acum["mef_capex"] - acum["real_capex"]) / acum["defl"]).sum()) if not acum.empty else np.nan
     with st.container(border=True):
-        st.markdown(f"**Capex esperado pelo MEF a partir de {ano_ini}** — R$ mi a preços de {ult_ipca} (IPCA)")
+        st.markdown(f"**Capex esperado pelo MEF a partir de {ano_ini}** — R$ mi, em termos reais (preços de "
+                    f"{ult_ipca}) ou nominais")
         if fut.empty:
             st.caption("O prazo do MEF termina antes deste período.")
         else:
             b1, b2 = st.columns([1, 3])
+            termo_c = b1.radio("Valores em R$", ["Real", "Nominal"], horizontal=True, key=f"mef_capex_termo_{op}",
+                               help=f"Real: todos os anos a preços de {ult_ipca} (IPCA). Nominal: valores correntes de "
+                                    "cada ano — IPCA realizado até o último mês publicado, mediana mais recente do Focus "
+                                    "para os anos que ele cobre e o IPCA de longo prazo escolhido depois.")
+            nominal = termo_c == "Nominal"
+            rot_termo = f"a preços de {ult_ipca}"
+            if nominal:
+                focus, data_focus = carregar_focus(pasta_m)
+                ipca_lp = b1.number_input("IPCA após o horizonte do Focus (% a.a.)", 0.0, 15.0, 3.0, 0.25,
+                                          key=f"mef_capex_lp_{op}", help="Padrão: centro da meta de inflação (3,0%).")
+                fut = capex_futuro_nominal(m, ser, idx, ano_ini, focus, ipca_lp)
+                resto = float(fut.sum())
+                rot_termo = ("nominais (IPCA até " + ult_ipca + ", Focus de "
+                             + (f"{data_focus:%d/%m/%Y}" if data_focus is not None else "— indisponível")
+                             + f" e {_fmt(ipca_lp, 2)}% a.a. depois)")
             opcoes = {f"próximos {h} anos": h for h in (5, 10, 15) if h < len(fut)}
             opcoes["até o fim do prazo"] = len(fut)
             h = opcoes[b1.selectbox("Horizonte", list(opcoes), key=f"mef_capex_h_{op}")]
             f_h = fut.iloc[:h]
-            b1.metric(f"{f_h.index.min()}–{f_h.index.max()}", f"R$ {_fmt(f_h.sum() / 1e3, 2)} bi")
-            b1.metric("Até o fim do prazo", f"R$ {_fmt(resto / 1e3, 2)} bi")
+            b1.metric(f"{f_h.index.min()}–{f_h.index.max()}", f"R$ {_fmt(f_h.sum() / 1e3, 2)} bi",
+                      help=f"R$ {rot_termo}.")
+            b1.metric("Até o fim do prazo", f"R$ {_fmt(resto / 1e3, 2)} bi", help=f"R$ {rot_termo}.")
             if pd.notna(gap):
                 b1.metric(f"MEF − realizado até {ult_dfp}", f"R$ {_fmt(gap)} mi",
                           help="Capex acumulado do MEF (ajustado) menos o capex realizado (CVM) nos anos comparados, "
-                               f"tudo a preços de {ult_ipca}. Positivo = obras do cronograma de referência ainda não "
+                               f"tudo a preços de {ult_ipca} (sempre em termos reais, mesmo no modo nominal). Positivo = obras do cronograma de referência ainda não "
                                "executadas (atraso, reprogramação ou economia), que podem se somar aos próximos anos; "
                                "negativo = execução acima do MEF (antecipação, obra nova ou custo).")
             ac = f_h.cumsum() / resto
@@ -207,18 +262,20 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
                              go.Scatter(x=f_h.index.astype(str), y=ac.values, name="% acumulado do capex restante",
                                         yaxis="y2", mode="lines+markers", line=dict(color=CORES["REAL"], width=2))])
             fig.update_layout(height=320, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.15),
-                              yaxis=dict(title="R$ mi"),
+                              yaxis=dict(title="R$ mi nominais" if nominal else f"R$ mi de {ult_ipca}"),
                               yaxis2=dict(overlaying="y", side="right", range=[0, 1.05], autorange=False,
                                           tickformat=".0%", showgrid=False))
             b2.plotly_chart(fig, width="stretch")
             st.caption("Cronograma do MEF de referência (investimentos do estudo, inclui manutenção periódica), sem "
                        "deságio — o capex não muda com a tarifa ofertada. Convertido de ano de concessão para ano civil "
-                       "pela regra explicada abaixo e levado da data-base ao último IPCA publicado; não inclui inflação "
-                       "futura nem aditivos/reequilíbrios posteriores ao leilão. É o cronograma do estudo, não o plano da "
+                       "pela regra explicada abaixo. Real: levado da data-base ao último IPCA publicado, sem inflação "
+                       "futura. Nominal: cada mês corrigido pelo IPCA realizado e, no futuro, pelo Focus e pelo IPCA de "
+                       f"longo prazo. Valores {rot_termo}. Não inclui aditivos/reequilíbrios posteriores ao leilão (ou "
+                       "ao processo competitivo, no caso de otimização). É o cronograma do estudo, não o plano da "
                        "concessionária. Cálculo próprio.")
             if baixar:
-                baixar(pd.DataFrame({"ano": f_h.index, "capex_mef_rs_mi_" + ult_ipca.replace("/", "_"): f_h.round(1).values}),
-                       f"capex_previsto_mef_{op}")
+                col_v = "capex_mef_rs_mi_nominal" if nominal else "capex_mef_rs_mi_" + ult_ipca.replace("/", "_")
+                baixar(pd.DataFrame({"ano": f_h.index, col_v: f_h.round(1).values}), f"capex_previsto_mef_{op}")
 
     if c.empty:
         st.info("Sem anos civis com DFP ou tráfego completo e IPCA do ano inteiro dentro do prazo do MEF.")
@@ -262,7 +319,7 @@ def secao(st, op: str, nome: str, fin: pd.DataFrame, pasta_m: Path, baixar=None,
     with st.expander("Como o ano de concessão do edital vira ano civil", expanded=False):
         st.markdown(
             f"- O MEF projeta tudo por **ano de concessão** (ano 1, ano 2, …). Aqui o ano 1 começa em **{ini:%d/%m/%Y}**, a "
-            f"data de assunção da ficha da ANTT{_txt_assin(m)}.{_txt_ini_modelo(m)}\n"
+            f"{orig_ini}{_txt_assin(m)}.{_txt_ini_modelo(m)}\n"
             "- Cada ano de concessão é dividido em **12 meses iguais** (1/12 do valor anual por mês, sem sazonalidade). "
             "Cada mês entra no **ano civil** em que começa. Um ano civil soma, portanto, o fim de um ano de concessão e o "
             "começo do seguinte, como na tabela abaixo.\n"
