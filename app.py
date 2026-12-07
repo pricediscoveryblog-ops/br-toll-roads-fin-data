@@ -1218,7 +1218,8 @@ with aba_mapa:
         pt["cor"] = pt.grupo.map(lambda g: hex_rgb(COR_GRUPO.get(g, "#B0B0B0")))
         pt["raio"] = 4000 + np.sqrt(pt.veic_eq_ltm.astype(float)) * 4
         pt["veic_eq_ltm_txt"] = pt.veic_eq_ltm.map(lambda v: f"{v:,.0f}".replace(",", "."))
-        pt["extra"] = "Veíc. eq. LTM: " + pt.veic_eq_ltm_txt
+        # .astype(str): sem praça (ex.: filtro sem ANTT) pt fica vazio e o .map() devolve float64, que não soma com texto
+        pt["extra"] = "Veíc. eq. LTM: " + pt.veic_eq_ltm_txt.astype(str)
         camadas = []
         ufs_geo, ufs_rot = estados_geojson()
         if ufs_geo:
@@ -1256,7 +1257,7 @@ with aba_mapa:
                 cm["cor"] = cm.grupo.map(lambda g: hex_rgb(COR_GRUPO.get(g, "#B0B0B0")))
                 cm["veic_eq_ltm_txt"] = pd.to_numeric(cm.veic_eq_ltm, errors="coerce").fillna(0).map(
                     lambda v: f"{v:,.0f}".replace(",", "."))
-                cm["extra"] = "Veíc. eq. LTM: " + cm.veic_eq_ltm_txt
+                cm["extra"] = "Veíc. eq. LTM: " + cm.veic_eq_ltm_txt.astype(str)
                 camadas.append(pdk.Layer("PathLayer", cm[["path", "cor", "nome", "grupo", "local", "extra"]],
                                          get_path="path", get_color="cor", width_min_pixels=3, get_width=4,
                                          opacity=0.85, pickable=True, auto_highlight=True, joint_rounded=True,
