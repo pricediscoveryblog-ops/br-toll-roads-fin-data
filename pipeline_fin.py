@@ -112,6 +112,19 @@ def fatores_nominais(idx: pd.Series, focus: dict, ipca_lp: float, anos: range) -
     return out
 
 
+def _sanear(st, key: str, opcoes, multi: bool = False) -> None:
+    """Widget com chave fixa cujas opções mudam com os filtros: se o valor guardado não existe mais nas opções, descarta
+    (multi: mantém só os itens válidos) para o widget não travar nem dar erro."""
+    if key not in st.session_state:
+        return
+    v = st.session_state[key]
+    if multi:
+        if v is not None and any(x not in opcoes for x in v):
+            st.session_state[key] = [x for x in v if x in opcoes]
+    elif v not in opcoes:
+        del st.session_state[key]
+
+
 def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
     """Desenha a aba. `cad_pipe` = geo/pipeline_leiloes.csv já lido pelo app (com data e status_rot)."""
     res, mef, meta, km = carregar()
@@ -129,19 +142,35 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
                "totais publicados nas páginas dos projetos (ANTT, SPI-SP, Ministério dos Transportes) e séries anuais do "
                "Modelo Econômico-Financeiro (MEF) de referência de cada projeto, lidas do data room público da ANTT. "
                "Calendário, conversões de preços e rateio por região são cálculo próprio (premissas abaixo).")
-    f1, f2, f3, f4 = st.columns(4)
-    ag = f1.multiselect("Agência", sorted(cad.agencia.unique()), default=sorted(cad.agencia.unique()), key="pf_ag")
-    stt = f2.multiselect("Status", ["Edital publicado", "Em estudo"], default=["Edital publicado", "Em estudo"], key="pf_st")
-    tp = f3.multiselect("Tipo", ["Nova concessão", "Otimização contratual"],
-                        default=["Nova concessão", "Otimização contratual"], key="pf_tp")
+    # filtros como botões (pills): o texto de cada opção fica inteiro na tela; os multiselect em 4 colunas cortavam os
+    # rótulos ("Edital publi…"). Clique liga/desliga a opção; nada selecionado = nenhum projeto.
+    def _filtro(col, rotulo, opcoes, key, help=None):
+        _sanear(st, key, opcoes, multi=True)
+        v = col.pills(rotulo, opcoes, selection_mode="multi", default=opcoes, key=key, help=help)
+        return list(v or [])
+
+    f1, f2 = st.columns(2)
+    ag = _filtro(f1, "Agência", sorted(cad.agencia.unique()), "pf_ag")
+    stt = _filtro(f2, "Status", ["Edital publicado", "Em estudo"], "pf_st")
+    f3, f4 = st.columns(2)
+    tp = _filtro(f3, "Tipo", ["Nova concessão", "Otimização contratual"], "pf_tp")
     regs = sorted(set(pesos.regiao))
-    rg = f4.multiselect("Região", regs, default=regs, key="pf_rg",
-                        help="Projeto em mais de uma região entra em cada uma pela fração da extensão em cada UF "
-                             "(rateio por km — cálculo próprio).")
+    rg = _filtro(f4, "Região", regs, "pf_rg",
+                 help="Projeto em mais de uma região entra em cada uma pela fração da extensão em cada UF "
+                      "(rateio por km — cálculo próprio).")
     sel = cad[cad.agencia.isin(ag) & cad.status_txt.isin(stt) & cad.tipo_rot.isin(tp)]
     ids_reg = set(pesos[pesos.regiao.isin(rg)].id_pipeline)
     sel = sel[sel.id_pipeline.isin(ids_reg)]
-    proj = st.multiselect("Projetos", list(sel.lote), default=list(sel.lote), key="pf_proj")
+    # "Projetos": a lista de opções muda com os filtros acima. Com chave fixa, o Streamlit guardava a seleção antiga e
+    # os projetos que saíam por um filtro não voltavam ao recolocá-lo (aba presa em "Nenhum projeto" até recarregar).
+    # Agora só se lembra do que o usuário tirou À MÃO (pf_proj_fora); o resto volta sozinho quando o filtro volta.
+    opc_proj = list(sel.lote)
+    fora = set(st.session_state.get("pf_proj_fora", set()))
+    k_proj = "pf_proj_" + str(abs(hash(tuple(opc_proj))))
+    proj = st.multiselect("Projetos", opc_proj, default=[l_ for l_ in opc_proj if l_ not in fora], key=k_proj,
+                          help="Projetos que você tirar daqui continuam fora mesmo mudando os filtros acima; "
+                               "os que saírem por um filtro voltam quando o filtro voltar.")
+    st.session_state["pf_proj_fora"] = (fora - set(opc_proj)) | (set(opc_proj) - set(proj))
     sel = sel[sel.lote.isin(proj)]
     if sel.empty:
         st.warning("Nenhum projeto com esses filtros.")
@@ -173,6 +202,7 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
     opc_base = [f"{rot_mes(ult)} (último IPCA)"] + [f"dez/{y}" for y in range(ult.year - (ult.month < 12), 2019, -1)]
     if len(sel) == 1 and sel.data_base.iloc[0]:
         opc_base.append(f"data-base do estudo ({rot_mes(pd.Period(sel.data_base.iloc[0], freq='M'))})")
+    _sanear(st, "pf_anobase", opc_base)
     base_txt = b2.selectbox("Ano-base (preços de)", opc_base, index=0, key="pf_anobase", disabled=termos == "Nominal",
                             help="Só no modo real. 'Data-base do estudo' aparece quando há um projeto só: projetos têm "
                                  "data-bases diferentes e não se somam nelas.")
@@ -538,6 +568,7 @@ def montar(st, cad_pipe: pd.DataFrame, pasta_macro, excel_bytes) -> None:
         fim_ciclo[pid] = int(g.ano.iloc[int(np.argmin(cum))])
     ciclo = fluxo[fluxo.ano <= fluxo.id_pipeline.map(fim_ciclo)].assign(capex_p=lambda x: x.capex_s_v * x.peso)
     opc_ciclo = ["Conjunto filtrado (soma dos projetos com MEF)"] + sorted(ciclo.lote.unique())
+    _sanear(st, "pf_ciclo", opc_ciclo)
     escolha = st.selectbox("Ciclo de investimento de", opc_ciclo, key="pf_ciclo")
     cc = ciclo if escolha == opc_ciclo[0] else ciclo[ciclo.lote == escolha]
     cap_ano = cc.groupby(["ano", "lote"], as_index=False).capex_p.sum()
