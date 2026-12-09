@@ -2619,7 +2619,7 @@ with aba_comp:
     st.subheader("Comparação por indicador")
     r1, r2, r3, r4 = st.columns([2, 1.1, 1, 1.1])
     ind = r1.selectbox("Indicador", num, index=num.index("icsd") if "icsd" in num else 0, format_func=lambda k: ROT.get(k, k),
-                       key="cmp_ind")
+                       key="cmp_ind", help="Vale para a comparação por indicador e para a evolução no tempo, logo abaixo.")
     ordem = r2.radio("Ordem", ["Maior primeiro", "Menor primeiro"], horizontal=True, key="cmp_ordem")
     topn = r3.number_input("Mostrar (0 = todas)", 0, 200, 0, key="cmp_topn", help="Vale para as SPEs, não para as medianas.")
     cor_k = r4.selectbox("Cor das barras", ["grupo", "regiao_nome", "uf_principal", "agencia"], format_func=CHAVES.get,
@@ -2715,15 +2715,18 @@ with aba_comp:
              if c_ in ser_t or c_ == "vdm_eq_por_km"] + \
             ([c_ for c_ in num_f if c_ in fin] if not fin.empty else [])
     h1, h2, h3 = st.columns([2, 1.3, 1.2])
-    ind_h = h1.selectbox("Indicador", num_h, index=num_h.index(ind) if ind in num_h else 0, format_func=lambda k: ROT.get(k, k),
-                         key="cmp_hist_ind", help="Começa no mesmo indicador do gráfico acima.")
+    ind_h = ind   # indicador único: o mesmo escolhido em "Comparação por indicador"
+    h1.markdown(f"**Indicador:** {ROT.get(ind_h, ind_h)}  \n*(troque no seletor da comparação por indicador, acima)*")
+    tem_hist = ind_h in num_h
     eh_traf = ind_h in num_t
     h2.caption(("Tráfego: crescimento mês a mês, só mesmas praças." if ind_h in CRESC_MP else
                 "Tráfego: série mensal (12 meses acumulados)." if eh_traf else
                 f"Financeiro: {'LTM trimestral' if tp == 'ltm' else 'exercícios anuais'} (troque em 'Financeiro' no topo da aba)."))
     modo_h = h3.radio("Mostrar", ["Nível", "Base 100 no início"], horizontal=True, key="cmp_hist_modo",
                       disabled=ind_h in PCT or ind_h in CRESC_H)
-    if eh_traf:
+    if not tem_hist:
+        longo = pd.DataFrame(columns=["data", "id", "v"])
+    elif eh_traf:
         w_ = (ser_t["veic_eq_ltm"] / 365).div(pd.to_numeric(cad.set_index("id").km_cadastro, errors="coerce"), axis=1) \
             if ind_h == "vdm_eq_por_km" else ser_t[ind_h]
         longo = w_.stack().rename("v").reset_index()
@@ -2733,7 +2736,8 @@ with aba_comp:
     longo = longo.dropna(subset=["v"]).merge(base_all[ATR], on="id", how="left" if ids_pz is None else "inner")
     datas = sorted(longo.data.unique())
     if len(datas) < 2:
-        st.info("Sem histórico suficiente para este indicador.")
+        st.info("Sem série histórica para este indicador (ele só existe no último período)." if not tem_hist
+                else "Sem histórico suficiente para este indicador.")
     else:
         rot_d = [pd.Timestamp(x_).strftime("%m/%Y") for x_ in datas]
         ini_pad = max(0, len(datas) - (121 if eh_traf else (41 if tp == "ltm" else 11)))

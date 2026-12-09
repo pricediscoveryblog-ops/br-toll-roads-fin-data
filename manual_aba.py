@@ -128,7 +128,8 @@ tempo, tabela com percentis e gráfico de dispersão entre dois indicadores.
   ou anos restantes) ou prazo parecido com uma SPE de referência — compara concessões na mesma fase do ciclo.
 - **Comparação por indicador**: escolha o indicador, a ordem, a cor das barras (grupo, região, UF, agência), SPEs
   individuais e as **medianas de referência** (barras cinza hachuradas). Valores extremos podem ser cortados no eixo.
-- **Evolução no tempo**: série histórica do indicador (nível ou base 100), com horizonte ajustável.
+- **Evolução no tempo**: série histórica do **mesmo indicador** escolhido na comparação por indicador (seletor único),
+  em nível ou base 100, com horizonte ajustável.
 - **Tabela e percentis**: percentil de cada SPE dentro da região, UF, agência, grupo ou de todas.
 - **Dispersão**: escolha os eixos X e Y e a cor; o tamanho da bolha é o tráfego LTM.
 
