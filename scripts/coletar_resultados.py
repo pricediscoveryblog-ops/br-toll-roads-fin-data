@@ -212,6 +212,9 @@ def chave_nome(n: str) -> str:
 def _nome(n: str) -> str:
     n = re.sub(r"^(?:a|o|à|ao)\s+(?:proponente\s+)?", "", n.strip(" ,.;:–-"), flags=re.I)
     n = re.sub(r"^proponente\s+", "", n, flags=re.I)
+    # "EPR participações" (PDF com ligadura) -> "EPR Participações"; conectivos ficam em minúscula
+    n = " ".join(w if (not w[:1].islower() or w in {"de", "da", "do", "das", "dos", "e"}) else w[:1].upper() + w[1:]
+                 for w in n.split())
     return n.strip(" ,.;:–-")
 
 
@@ -295,7 +298,7 @@ def ler_ata(t: str) -> dict:
         chaves = {chave_nome(p["proponente"]): p["proponente"] for p in out["propostas"]}
         fim = t.lower().find("declar", iv.end())
         seg = t[iv.end(): fim if fim > 0 else iv.end() + 3000]
-        for fr in re.split(r"(?<=[.;])\s+(?=[A-ZÀ-Ú])", seg):
+        for fr in re.split(r"(?<=[.;])\s+(?=[A-ZÀ-Ú])|,\s+(?:enquanto|e\s+(?=a\s|o\s))\s*", seg):
             citados = [n for k, n in chaves.items() if k and all(w in unicodedata.normalize("NFKD", fr).encode(
                 "ascii", "ignore").decode().lower() for w in k.split())]
             pcts = re.findall(r"(" + NUM + r")\s*%", fr)
