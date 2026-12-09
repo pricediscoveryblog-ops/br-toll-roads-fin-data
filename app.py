@@ -622,6 +622,7 @@ def financeiro(cad: pd.DataFrame, traf: pd.DataFrame) -> pd.DataFrame:
     f["capex_manut_por_km"] = div(f["capex_manut"], km)
     f["ebitda_aj_por_km"] = div(f["ebitda_aj"], km)
     f["receita_aj_por_km"] = div(f["receita_aj"], km)
+    f["ebitda_aj_por_veq"] = div(f["ebitda_aj"] * 1e6, f["veic_eq"])
     info = cad.set_index("id")
     for c in ("nome", "grupo", "regiao", "uf_principal", "agencia"):
         f[c] = f["id"].map(info[c])
@@ -1075,6 +1076,7 @@ ROT = {"veic_eq": "Veículos equivalentes", "receita_aj": "Receita líquida ajus
        "capex_por_km": "Capex por km (R$ mm)", "capex_manut_por_km": "Capex manut. por km (R$ mm)",
        "tarifa_media": "Tarifa média por veíc. eq. (R$)", "ebitda_aj_por_km": "EBITDA aj. por km (R$ mm)",
        "receita_aj_por_km": "Receita líquida aj. por km (R$ mm)",
+       "ebitda_aj_por_veq": "EBITDA aj. por veíc. eq. (R$)",
        "pmr_dias": "PMR (dias)", "pmp_dias": "PMP (dias)", "ciclo_financeiro_dias": "Ciclo financeiro (dias)",
        "pct_divida_cp": "% da dívida no curto prazo", "fco_comp_pos_arrend": "FCO comparável pós-arrendamento (R$ mm)",
        "conversao_fco": "Conversão: FCO comp. pós-arrend. ÷ EBITDA aj. pós-arrend.", "veic_eq_ltm": "Veíc. eq. LTM", "cresc_ltm": "Crescimento LTM",
@@ -2540,7 +2542,7 @@ with aba_comp:
     num_t = num_t[:3] + list(CRESC_MP) + num_t[3:]
     num_f = ["receita_aj", "ebitda_aj", "margem_ebitda_aj", "ebitda_aj_pos_arrend", "capex", "capex_manut", "icsd",
              "icsd_sem_manut", "icsd_arr", "icsd_arr_sem_manut", "dl_ebitda_aj_ifrs16", "dl_ebitda_aj_pre_ifrs16", "divida_bruta", "divida_liquida",
-             "custo_implicito", "tarifa_media", "capex_por_veq", "capex_manut_por_veq", "capex_por_km", "capex_manut_por_km",
+             "custo_implicito", "tarifa_media", "ebitda_aj_por_veq", "capex_por_veq", "capex_manut_por_veq", "capex_por_km", "capex_manut_por_km",
              "receita_aj_por_km", "ebitda_aj_por_km", "pmr_dias", "pmp_dias", "ciclo_financeiro_dias", "pct_divida_cp", "fco_comp_pos_arrend",
              "conversao_fco"]
     tp = "ltm" if per_c == "Último LTM" else "anual"

@@ -226,6 +226,7 @@ METODOLOGIA_FORMULAS = r"""
 | PMP (dias) | Fornecedores ÷ custo (sem construção) × 365 (91,25 no trimestre) |
 | Ciclo financeiro (dias) | PMR − PMP |
 | Tarifa média por veíc. eq. | Receita líquida ajustada ÷ veículos equivalentes do mesmo período |
+| EBITDA aj. por veíc. eq. | EBITDA ajustado ÷ veículos equivalentes do mesmo período |
 | Capex (ou capex de manutenção) por veíc. eq. | Capex ÷ veículos equivalentes |
 | Receita líquida aj. / EBITDA aj. / capex por km | Valor do período ÷ extensão concedida (km do cadastro), em R\$ mm por km |
 | Veíc. eq. LTM | Soma dos 12 meses até o mês de referência (só com os 12 meses publicados) |
