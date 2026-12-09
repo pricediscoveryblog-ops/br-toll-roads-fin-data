@@ -1,0 +1,45 @@
+name: trafego-divulgado
+
+# Tráfego mensal divulgado pelas concessionárias ao mercado (RI do grupo; hoje Motiva) ->
+# trafego_divulgado/trafego_concessionarias.csv
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/coletar_trafego_concessionarias.py"
+      - ".github/workflows/trafego_divulgado.yml"
+  schedule:
+    - cron: "43 13 * * 3"   # quartas, 10:43 BRT (a Motiva publica no 7º dia útil do mês)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trafego-divulgado
+  cancel-in-progress: true
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependências
+        run: pip install -q "pandas>=2.2" "openpyxl>=3.1" "requests>=2.31"
+      - name: Coletar
+        run: python scripts/coletar_trafego_concessionarias.py
+      - name: Commitar se mudou
+        run: |
+          git config user.name "trafego-bot"
+          git config user.email "trafego-bot@users.noreply.github.com"
+          git add trafego_divulgado/trafego_concessionarias.csv
+          if git diff --cached --quiet; then echo "sem mudança"; exit 0; fi
+          git commit -q -m "trafego: divulgado pelas concessionárias $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do
+            git pull -q --rebase origin main && git push -q && exit 0
+            sleep 5
+          done
+          exit 1
