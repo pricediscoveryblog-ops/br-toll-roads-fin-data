@@ -1,8 +1,13 @@
 """Tráfego mensal divulgado ao mercado pelas próprias concessionárias (fonte: RI do grupo), por SPE.
 
-Hoje: Motiva (ex-CCR). A página "Dados e Movimentação nas Concessões" do RI publica, no 7º dia útil de cada mês,
-uma planilha por ano ("Movimentação Mensal") com os veículos equivalentes (mil) de cada concessão, abertos em passeio e
-comercial, no mês do ano corrente e no mesmo mês do ano anterior.
+Grupos com tráfego mensal por SPE:
+- Motiva (ex-CCR): a página "Dados e Movimentação nas Concessões" do RI publica, no 7º dia útil de cada mês, uma
+  planilha por ano ("Movimentação Mensal") com os veículos equivalentes (mil) de cada concessão, abertos em passeio e
+  comercial, no mês do ano corrente e no mesmo mês do ano anterior.
+- Ecorodovias: "Comunicado ao Mercado – Desempenho Operacional" (PDF no RI, ~5º dia útil), com os veículos equivalentes
+  pagantes (mil) de cada concessão no mês e no mesmo mês do ano anterior (sem abertura leves/pesados). A lista de PDFs
+  vem da API do file manager do RI (MZIQ). Texto do PDF com pdfplumber; PDF só com imagem vai para OCR (pdftoppm +
+  tesseract). Cada linha é conferida contra a variação % impressa; linha que não bate fica fora.
 
 Saída: trafego_divulgado/trafego_concessionarias.csv (sep ";"), uma linha por SPE x mês, em veículos equivalentes
 (unidades, não milhares). Quando o mesmo mês aparece em mais de um arquivo, vale a coluna do ano corrente do arquivo
@@ -18,6 +23,10 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
+
+import shutil
+import subprocess
+import tempfile
 
 import pandas as pd
 import requests
@@ -149,8 +158,177 @@ def coletar_motiva() -> pd.DataFrame:
     return d
 
 
+# ================================================================== Ecorodovias
+ECO_EMPRESA = "7c109ecb-88c9-441f-91cb-66a8db417120"
+ECO_API = f"https://apicatalog.mziq.com/filemanager/company/{ECO_EMPRESA}/filter/categories/year/meta"
+ECO_ANOS = range(2023, dt.date.today().year + 1)
+# nome no comunicado (normalizado) -> id do cadastro; inclui nomes antigos das marcas
+ECO_IDS = {
+    "ecoviasimigrantes": "S-L22", "ecoviasdosimigrantes": "S-L22", "ecovias": "S-L22",
+    "ecoviaslestepaulista": "S-L23", "ecopistas": "S-L23",
+    "ecoviascapixaba": "F-ECAP", "eco101": "F-ECAP",
+    "ecoviasponte": "F-ECOPONTE", "ecoponte": "F-ECOPONTE",
+    "ecoviasnorteminas": "M-BR135", "eco135": "M-BR135",
+    "ecoviasminasgoias": "F-EMG", "eco050": "F-EMG",
+    "ecoviascerrado": "F-ECER", "ecoviasdocerrado": "F-ECER",
+    "ecoviasriominas": "F-ERM", "ecoriominas": "F-ERM",
+    "ecoviasaraguaia": "F-EARA", "ecoviasdoaraguaia": "F-EARA",
+    "ecoviasnoroestepaulista": "S-L31", "ecoviasraposocastello": "S-L34",
+    "ecoviassul": "F-ECOSUL", "ecosul": "F-ECOSUL",
+}
+MESES_PDF = {"jan": 1, "fev": 2, "mar": 3, "abr": 4, "mai": 5, "jun": 6, "jul": 7, "ago": 8, "set": 9, "out": 10,
+             "nov": 11, "dez": 12}
+_NUM = re.compile(r"^-?\d{1,3}(?:\.\d{3})*$")
+_PCT = re.compile(r"^-?\d+,\d+%?$")
+
+
+def links_ecorodovias() -> list[dict]:
+    docs = []
+    for ano in ECO_ANOS:
+        try:
+            r = requests.post(ECO_API, json={"year": str(ano), "categories": ["comunicados-ao-mercado"],
+                                             "language": "pt_BR", "published": True}, headers=UA, timeout=60)
+            dados = r.json().get("data") or []
+            dados = dados.get("document_metas", dados) if isinstance(dados, dict) else dados
+        except Exception as e:  # noqa: BLE001
+            print(f"aviso: lista de comunicados da Ecorodovias {ano} indisponível ({e})")
+            continue
+        for d in dados:
+            tit = f"{d.get('file_title', '')} {d.get('file_name_original', '')}"
+            if "desempenhooperacional" in _norm(tit) or "trafego" in _norm(tit):
+                docs.append({"url": d.get("file_url") or d.get("permalink"), "data": (d.get("file_date") or "")[:10]})
+    return [d for d in docs if d["url"]]
+
+
+def _texto_pdf(conteudo: bytes) -> tuple[str, str]:
+    """Texto do PDF (pdfplumber); se não houver texto, OCR (pdftoppm + tesseract)."""
+    txt = ""
+    try:
+        import pdfplumber
+        with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
+            txt = "\n".join((p.extract_text() or "") for p in pdf.pages)
+    except Exception as e:  # noqa: BLE001
+        print(f"  pdfplumber falhou: {e}")
+    if re.search(r"Ecovias|Eco\d{3}|Ecopistas", txt or "", flags=re.I):
+        return txt, "texto"
+    if not (shutil.which("pdftoppm") and shutil.which("tesseract")):
+        return txt, "sem_texto"
+    with tempfile.TemporaryDirectory() as tmp:
+        pdf = Path(tmp) / "c.pdf"
+        pdf.write_bytes(conteudo)
+        subprocess.run(["pdftoppm", "-r", "300", "-png", str(pdf), str(Path(tmp) / "p")], check=True, capture_output=True)
+        partes = []
+        for png in sorted(Path(tmp).glob("p*.png")):
+            partes.append(subprocess.run(["tesseract", str(png), "-", "--psm", "6"], capture_output=True,
+                                         text=True).stdout)
+    return "\n".join(partes), "ocr"
+
+
+def _num(tok: str) -> float | None:
+    tok = tok.strip()
+    return float(tok.replace(".", "")) if _NUM.match(tok) else None
+
+
+def _pct(tok: str) -> float | None:
+    tok = tok.strip().rstrip("%")
+    try:
+        return float(tok.replace(",", ".")) / 100
+    except ValueError:
+        return None
+
+
+def ler_comunicado_ecorodovias(txt: str, url: str, modo: str, data_pub: str = "") -> tuple[pd.DataFrame, list[str]]:
+    """Linhas 'Ecovias X  mês_ano  mês_ano_anterior  var%  acum  acum_ant  var%' -> uma linha por SPE e mês.
+    Mês de referência: cabeçalho ('Novembro/2026'); sem ele (o OCR costuma perder o texto branco sobre verde), a nota
+    'arrecadação de pedágio até 30 de novembro' com o ano do mês anterior à publicação."""
+    avisos = []
+    cab = re.search(r"([A-Za-zçÇ]{3,})\.?\s*/\s*(\d{4})\D{0,6}?([A-Za-zçÇ]{3,})\.?\s*/\s*(\d{4})", txt)
+    mes = MESES_PDF.get(_norm(cab.group(1))[:3]) if cab else None
+    if mes:
+        ano1, ano0 = int(cab.group(2)), int(cab.group(4))
+    else:
+        nota = re.search(r"at[eé]\s+\d{1,2}\s+de\s+([A-Za-zçÇ]+)", txt, flags=re.I)
+        mes = MESES_PDF.get(_norm(nota.group(1))[:3]) if nota else None
+        if not mes or not data_pub:
+            return pd.DataFrame(), ["mês de referência não encontrado"]
+        pub = pd.Timestamp(data_pub)
+        ano1 = pub.year if mes < pub.month else pub.year - 1
+        ano0 = ano1 - 1
+        avisos.append(f"mês pela nota de rodapé: {mes:02d}/{ano1}")
+    cand, vistos, total = [], set(), None
+    for lin in txt.splitlines():
+        toks = lin.replace("—", "-").replace("–", "-").split()
+        if not toks:
+            continue
+        i = next((k for k, t in enumerate(toks) if _num(t) is not None or t == "-"), None)
+        if i is None or i == 0:
+            continue
+        nome = re.sub(r"[\d¹²³⁴⁵®\*\"'“”’]+$", "", " ".join(toks[:i])).strip()
+        resto = toks[i:]
+        v1, v0 = (_num(resto[0]), _num(resto[1])) if len(resto) >= 2 else (None, None)
+        if _norm(nome).startswith("totalcompar") and total is None and v1:
+            total = v1
+            continue
+        id_ = ECO_IDS.get(_norm(nome))
+        if not id_ or id_ in vistos or (v1 is None and v0 is None):
+            continue                       # nome desconhecido, repetido ou bloco "não comparável" (só acumulado)
+        ok = None                          # confere com a variação impressa (só quando ela foi lida inteira, com vírgula)
+        if v1 and v0 and len(resto) >= 3 and _PCT.match(resto[2]):
+            ok = abs((v1 / v0 - 1) - _pct(resto[2])) <= 0.0025
+        if ok is False:
+            avisos.append(f"{nome}: {v1:.0f}/{v0:.0f} não bate com a variação impressa {resto[2]} — linha fora")
+            continue
+        vistos.add(id_)
+        cand.append((nome, id_, v1, v0, ok))
+    # linhas sem variação legível: aceitas só se a soma do mês bater com o "Total Comparável" impresso
+    if any(c[4] is None for c in cand):
+        soma = sum(c[2] or 0 for c in cand)
+        if not (total and abs(soma / total - 1) < 0.0005):
+            fora = [c[0] for c in cand if c[4] is None]
+            avisos.append(f"soma {soma:.0f} x total comparável {total}: sem conferência para {', '.join(fora)} — fora")
+            cand = [c for c in cand if c[4] is not None]
+    linhas = []
+    for nome, id_, v1, v0, _ in cand:
+        for ano, v, col in ((ano1, v1, "ano_corrente"), (ano0, v0, "ano_anterior")):
+            if v:
+                linhas.append({"nome_fonte": nome, "id_concessao": id_, "mes": f"{ano}-{mes:02d}-01",
+                               "veic_eq_passeio": None, "veic_eq_comercial": None, "veic_eq": v * 1000,
+                               "coluna": col, "ano_arquivo": ano1, "url": url, "obs": f"lido por {modo}"})
+    return pd.DataFrame(linhas), avisos
+
+
+def coletar_ecorodovias() -> pd.DataFrame:
+    partes = []
+    for doc in links_ecorodovias():
+        try:
+            r = requests.get(doc["url"], headers=UA, timeout=120)
+            r.raise_for_status()
+            if not r.content.startswith(b"%PDF"):
+                continue
+            txt, modo = _texto_pdf(r.content)
+            d, avisos = ler_comunicado_ecorodovias(txt, doc["url"], modo, doc["data"])
+            print(f"Ecorodovias {doc['data']}: {len(d)} linhas ({modo})" + (f"; {'; '.join(avisos)}" if avisos else ""))
+            if len(d):
+                d["publicado"] = doc["data"]
+                partes.append(d)
+        except Exception as e:  # noqa: BLE001
+            print(f"erro em Ecorodovias {doc['data']}: {e}")
+    if not partes:
+        return pd.DataFrame()
+    d = pd.concat(partes, ignore_index=True)
+    # prioridade: coluna do ano corrente; depois o comunicado mais recente (revisões)
+    d["prio"] = (d.coluna == "ano_corrente").astype(int).astype(str) + d.publicado
+    d = d.sort_values("prio", ascending=False).drop_duplicates(["id_concessao", "mes"]).drop(columns=["prio", "publicado"])
+    d["grupo"] = "Ecorodovias"
+    d["fonte"] = "Ecorodovias RI — Comunicado ao Mercado (Desempenho Operacional)"
+    d["obs"] = "Veículos equivalentes pagantes (sem abertura leves/pesados); " + d.obs
+    return d
+
+
+
 def main() -> int:
-    d = coletar_motiva()
+    partes = [p for p in (coletar_motiva(), coletar_ecorodovias()) if len(p)]
+    d = pd.concat(partes, ignore_index=True) if partes else pd.DataFrame()
     if d.empty:
         print("nada coletado — arquivo anterior mantido")
         return 0 if SAIDA.exists() else 1
@@ -163,17 +341,14 @@ def main() -> int:
         ant = ant[~(ant.id_concessao + ant.mes).isin(set(d.id_concessao + d.mes))]
         if len(ant):
             d = pd.concat([d.astype(str), ant[cols]], ignore_index=True).sort_values(["id_concessao", "mes"])
-        # data de coleta só muda se o número mudou
-        velho = pd.read_csv(SAIDA, sep=";", dtype=str, keep_default_na=False)
-        if len(velho) == len(d):
-            a_ = velho.drop(columns="coletado_em").reset_index(drop=True)
-            b_ = d.astype(str).drop(columns="coletado_em").reset_index(drop=True)
-            for c in ("veic_eq_passeio", "veic_eq_comercial", "veic_eq"):
-                a_[c] = pd.to_numeric(a_[c]).round(3)
-                b_[c] = pd.to_numeric(b_[c]).round(3)
-            if a_.astype(str).equals(b_.astype(str)):
-                print("sem mudança")
-                return 0
+        # sem mudança nos números: não regrava (a data de coleta não gera commit)
+        def _base(x: pd.DataFrame) -> pd.DataFrame:
+            x = pd.read_csv(io.StringIO(x.to_csv(sep=";", index=False, float_format="%.1f")), sep=";")
+            return x.drop(columns="coletado_em").sort_values(["id_concessao", "mes"]).reset_index(drop=True)
+        velho = pd.read_csv(SAIDA, sep=";")
+        if list(velho.columns) == cols and _base(velho).equals(_base(d)):
+            print("sem mudança")
+            return 0
     SAIDA.parent.mkdir(parents=True, exist_ok=True)
     d.to_csv(SAIDA, sep=";", index=False, float_format="%.1f")
     print(f"gravado {SAIDA} ({len(d)} linhas; {d.id_concessao.nunique()} SPEs; até {d.mes.max()})")
