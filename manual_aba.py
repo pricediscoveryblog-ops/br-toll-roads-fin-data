@@ -135,7 +135,7 @@ tempo restante da concessão frente às demais do grupo.
 - **Tráfego — Crescimento**: medida LTM a/a, LTM base zero, mensal a/a ou m/m; opção **apenas mesmas praças**
   (neutraliza praça nova, desativada ou renomeada); comparação com o **PIB real**; **decomposição por praça**;
   comparação com medianas (grupo, região, UF, agência) e com uma **cesta de SPEs** escolhida; barra **Prazo analisado**.
-- **Fonte do tráfego** (só para SPEs cujo grupo divulga tráfego mensal ao mercado — hoje Motiva): troca a série da
+- **Fonte do tráfego** (só para SPEs cujo grupo divulga tráfego mensal por SPE ao mercado — Motiva e Ecorodovias): troca a série da
   seção de tráfego entre a agência (ANTT/ARTESP, por praça) e a concessionária (RI, total da SPE em veículos
   equivalentes, sem praças nem veículos físicos). O bloco financeiro e as abas de comparação seguem com a agência.
 - **Concessionária × agência reguladora**: conciliação mês a mês das duas séries — agência decomposta em praças
@@ -223,7 +223,7 @@ METODOLOGIA_FONTES = r"""
 |---|---|
 | Tráfego federal (veículos equivalentes por praça e mês) | ANTT — Dados Abertos (volume de tráfego por praça de pedágio) |
 | Tráfego SP (tráfego diário agregado por mês, pagante) | ARTESP — Dados Abertos |
-| Tráfego divulgado pela concessionária (total da SPE por mês, passeio e comercial, veículos equivalentes) | RI do grupo — Motiva: "Dados e Movimentação nas Concessões", planilhas "Movimentação Mensal" (scripts/coletar_trafego_concessionarias.py, semanal) |
+| Tráfego divulgado pela concessionária (total da SPE por mês, passeio e comercial, veículos equivalentes) | RI do grupo — Motiva: "Dados e Movimentação nas Concessões", planilhas "Movimentação Mensal"; Ecorodovias: "Comunicado ao Mercado – Desempenho Operacional" (PDF; OCR quando é imagem) (scripts/coletar_trafego_concessionarias.py, semanal) |
 | Tráfego MS e RS | AGEMS e AGERGS não publicam séries em dados abertos; quando há, vem de curadoria (cadastro de tráfego) |
 | Dados econômicos reportados à ANTT | ANTT — Dados Abertos |
 | Cadastro das SPEs, grupo controlador, km, modalidade | Curadoria sobre ANTT, ARTESP, Agência Minas/Artemig, AGEMS, AGERGS e documentos das empresas; grupo marcado "validar" ainda sem documento |
