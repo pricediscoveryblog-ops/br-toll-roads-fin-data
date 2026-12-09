@@ -195,7 +195,8 @@ def main() -> None:
             for ref in refs:
                 linhas = linhas_osm(elems, ref, caixa, recorte if r.base == "osm-sp" else None)
                 if not linhas:
-                    log.append(f"sem geometria OSM: {r.id_pipeline} {ref}")
+                    brutas = linhas_osm(elems, ref, caixa, None)   # diagnóstico: sem o desconto dos já concedidos
+                    log.append(f"sem geometria OSM: {r.id_pipeline} {ref} (sem desconto: {len(brutas)} linhas)")
                     continue
                 f = feature(r.id_pipeline, ref.replace("nome:", ""), r.uf, None, None, linhas,
                             f"OpenStreetMap (© colaboradores do OSM, ODbL); critério: {r.criterio}")
