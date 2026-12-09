@@ -1,11 +1,11 @@
-"""BR Toll Roads Fin Data — Price Discovery.
+"""BR Toll Roads Fin Data.
 
 Fontes (todas públicas):
 - Coletor pricediscoveryblog-ops/coletor-concessoes: branch `dados` (tráfego ANTT/ARTESP, praças, dados econômicos
   ANTT), branch `dados-financeiro` (DFP/ITR da CVM das SPEs, provisão de manutenção, debêntures SND/ANBIMA, acionistas
   do FRE) e `cadastro/` na main (cadastro mestre, prazos, acionistas e tráfego por curadoria — este último para as
   agências sem dados abertos de tráfego: AGEMS/MS e AGERGS/RS).
-- Price Discovery Scanning (pricediscoveryblog-ops/universo-setorial, saidas/ na main): ETTJ ANBIMA, macro
+- Base de séries de juros e macro (repositório universo-setorial, saidas/ na main): ETTJ ANBIMA, macro
   (IPCA, PIB, PTAX) e, enquanto o bloco financeiro não roda, a base de debêntures como reserva.
 Métricas calculadas aqui são marcadas como cálculo próprio.
 """
@@ -115,6 +115,7 @@ st._pd_graficos_ajustados = True
 import macro_aba
 import pipeline_fin
 import mef_spe
+import manual_aba
 
 st.set_page_config(page_title="BR Toll Roads Fin Data", page_icon="🛣️", layout="wide")
 RAW = "https://raw.githubusercontent.com/pricediscoveryblog-ops/"
@@ -218,7 +219,7 @@ def ler_prazos() -> pd.DataFrame:
 
 @st.cache_data(ttl=TTL, show_spinner=False)
 def pasta_pds(sub: str, arquivos: tuple) -> str:
-    """Baixa as séries do Price Discovery Scanning (macro/juros) para uma pasta local (o módulo macro_aba lê arquivos)."""
+    """Baixa as séries de macro/juros para uma pasta local (o módulo macro_aba lê arquivos)."""
     pasta = Path(tempfile.gettempdir()) / f"pds_{sub}"
     pasta.mkdir(parents=True, exist_ok=True)
     for a in arquivos:
@@ -554,7 +555,7 @@ def financeiro(cad: pd.DataFrame, traf: pd.DataFrame) -> pd.DataFrame:
     f["margem_ebitda_aj"] = div(f["ebitda_aj"], f["receita_aj"])
     f["margem_ebitda_aj_pos_arrend"] = div(f["ebitda_aj_pos_arrend"], f["receita_aj"])
     f["capex"] = f["capex_organico"]
-    # FCO comparável (Price Discovery Scanning: sem juros e dividendos pagos/recebidos classificados no FCO) menos os
+    # FCO comparável (sem juros e dividendos pagos/recebidos classificados no FCO) menos os
     # pagamentos de arrendamento (principal + juros), para comparar com o EBITDA ajustado pós-arrendamento
     f["fco_comp_pos_arrend"] = f["fco"] - nz(f["pagamento_arrendamento"])
     f["conversao_fco"] = div(f["fco_comp_pos_arrend"], f["ebitda_aj_pos_arrend"])
@@ -627,7 +628,7 @@ def financeiro(cad: pd.DataFrame, traf: pd.DataFrame) -> pd.DataFrame:
     return f.sort_values(["id", "tipo", "dt_fim"]).reset_index(drop=True)
 
 
-# ================================================================== juros (mesmo modelo do Price Discovery Scanning)
+# ================================================================== juros (ETTJ ANBIMA, Svensson)
 def svensson(t, b1, b2, b3, b4, l1, l2):
     """Taxa (fração a.a., base 252) da ETTJ ANBIMA no prazo t (anos = dias úteis ÷ 252)."""
     t = np.asarray(t, dtype=float)
@@ -702,7 +703,7 @@ def soberano_na_emissao(d: pd.DataFrame, sob: pd.DataFrame | None) -> pd.DataFra
 
 def custo_debentures(dd: pd.DataFrame, pj: pd.DataFrame, sob_hist: pd.DataFrame | None = None) -> pd.DataFrame:
     """Custo contratado (emissão) e de mercado (taxa indicativa ANBIMA) de cada debênture e o soberano no mesmo
-    prazo (ETTJ ANBIMA). Mesma convenção do Price Discovery Scanning (CDI: spread sobre o CDI; IPCA: taxa real;
+    prazo (ETTJ ANBIMA). Convenção (CDI: spread sobre o CDI; IPCA: taxa real;
     PRÉ: nominal). nominal_* = custo nominal equivalente com a curva de hoje."""
     d = dd.copy()
     d["vencimento"] = pd.to_datetime(d["vencimento"], errors="coerce")
@@ -795,8 +796,8 @@ def resumo_custo(d: pd.DataFrame) -> pd.DataFrame:
 
 @st.cache_data(ttl=TTL, show_spinner=False)
 def debentures(cad: pd.DataFrame) -> tuple[pd.DataFrame, str]:
-    """Debêntures das SPEs: coletor (SND + ANBIMA, todas as SPEs com CNPJ) ou, na falta, a base do Price Discovery
-    Scanning (só SPEs de grupos listados)."""
+    """Debêntures das SPEs: coletor (SND + ANBIMA, todas as SPEs com CNPJ) ou, na falta, a base de reserva de
+    debêntures (só SPEs de grupos listados)."""
     d, fonte = ler_fin("debentures_spe"), "coletor-concessoes (SND + ANBIMA)"
     spe = ler_fin("spe_cvm")
     mapa = {}
@@ -807,7 +808,7 @@ def debentures(cad: pd.DataFrame) -> tuple[pd.DataFrame, str]:
                     mapa.setdefault(c.zfill(14), set()).add(i)
     if d.empty:
         d = _ler_arquivo(BASE_PDS + "dividas/debentures.csv.gz", "csv", dtype={"cnpj_emissor": str, "cnpj_grupo": str})
-        fonte = "Price Discovery Scanning (SND + ANBIMA; só SPEs de grupos listados)"
+        fonte = "base de reserva (SND + ANBIMA; só SPEs de grupos listados)"
         if d.empty:
             return d, ""
         d["cnpj_emissor"] = d["cnpj_emissor"].astype(str).str.zfill(14)
@@ -1153,14 +1154,14 @@ if len(_atras_sel):
                        "vai até o último mês publicado; nos consolidados com janela única, ficam fora: "
                        + ", ".join(f"{n} ({d:%m/%Y})" for n, d in zip(_atras_sel.nome, _atras_sel.ultimo_mes)) + ".")
 st.sidebar.markdown("---")
-st.sidebar.caption("Price Discovery · dados abertos ANTT, ARTESP, CVM, SND, ANBIMA, IBGE e BCB; cadastro e prazos de "
+st.sidebar.caption("Dados abertos ANTT, ARTESP, CVM, SND, ANBIMA, IBGE e BCB; cadastro e prazos de "
                    "Agência Minas/Artemig, AGEMS (MS) e AGERGS (RS) por curadoria. "
                    "Grupo marcado 'validar' vem de conhecimento prévio, ainda sem documento.")
 
 st.title("BR Toll Roads Fin Data")
 aba_mapa, aba_pipe, aba_op, aba_comp, aba_jur, aba_mac, aba_met = st.tabs(
     ["Visão geral e mapa", "Pipeline — financeiro", "Operacional por SPE", "Comparar SPEs", "Juros (ETTJ)",
-     "Macro (inflação, PIB, câmbio)", "Metodologia"])
+     "Macro (inflação, PIB, câmbio)", "Manual do usuário"])
 pj = carregar_juros()
 sob_td = ler_soberano()
 
@@ -2133,7 +2134,7 @@ with aba_op:
                        "anterior; base 100 no início do prazo), mediana depois; só entram SPEs com valor positivo na base. Na "
                        "tabela, mediana dos acumulados das SPEs com dado positivo nas duas pontas. Macro no mesmo recorte (12 meses até a data de fim): IPCA e R\\$/US\\$ pela média "
                        "do período; PIB nominal = volume (IBGE) × nível médio de preços (IPCA). R\\$/US\\$ positivo = real se "
-                       "desvalorizou. Fonte macro: IBGE e BCB via Price Discovery Scanning.")
+                       "desvalorizou. Fonte macro: IBGE e BCB.")
 
             # conversão do EBITDA ajustado em FCO
             st.markdown("**Conversão do EBITDA ajustado em caixa (FCO)**")
@@ -2147,7 +2148,7 @@ with aba_op:
             fig.add_hline(y=1, line_dash="dot", line_color="gray")
             k2.plotly_chart(layout(fig, "Conversão: FCO comp. pós-arrend. ÷ EBITDA aj. pós-arrend.", h=380, pct=True, x=True),
                             width="stretch")
-            st.caption("Mesma lógica do Price Discovery Scanning, partindo do EBITDA ajustado de rodovia. FCO comparável = FCO "
+            st.caption("Parte do EBITDA ajustado de rodovia. FCO comparável = FCO "
                        "reportado sem juros e dividendos pagos/recebidos que a empresa classifica no operacional; aqui também "
                        "sem os pagamentos de arrendamento (principal + juros), para ficar na mesma base do EBITDA ajustado "
                        "pós-arrendamento. Abaixo de 100%: parte do EBITDA ficou em capital de giro, IR/CS pagos e no pagamento "
@@ -2329,8 +2330,7 @@ with aba_op:
                              go.Scatter(x=d.x, y=d.dl_ebitda_aj_pre_ifrs16, mode="lines+markers", name="DL s/ arrend. ÷ EBITDA aj. pós-arrend. (pré-IFRS 16)")])
             add_comp(fig, v_dl, sufixo=" (" + ("IFRS 16" if v_dl.endswith("ifrs16") and "pre" not in v_dl else "pré-IFRS 16") + ")")
             k2.plotly_chart(layout(fig, "Dívida líquida ÷ EBITDA ajustado (x)", x=True), width="stretch")
-            st.caption("Alavancagem como no Price "
-                       "Discovery Scanning: com arrendamento (IFRS 16) contra EBITDA ajustado; sem arrendamento contra EBITDA "
+            st.caption("Alavancagem: com arrendamento (IFRS 16) contra EBITDA ajustado; sem arrendamento contra EBITDA "
                        "ajustado pós-arrendamento.")
             u_ = d.assign(_ok=d.icsd.notna() | d.icsd_arr.notna()).query("_ok").dropna(subset=["veic_eq", "receita_aj"]).tail(1)
             if len(u_):
@@ -2814,11 +2814,11 @@ with aba_pipe:
 
 with aba_jur:
     if pj.empty:
-        st.info("Curvas indisponíveis (Price Discovery Scanning, saidas/juros/).")
+        st.info("Curvas de juros indisponíveis no momento. Tente novamente mais tarde.")
     else:
         datas_j = sorted(pj["data"].unique())
         st.caption(f"Fonte: ANBIMA, Estrutura a Termo das Taxas de Juros (modelo Svensson), {len(datas_j)} datas de "
-                   f"{pd.Timestamp(datas_j[0]).date()} a {pd.Timestamp(datas_j[-1]).date()}, via Price Discovery Scanning. "
+                   f"{pd.Timestamp(datas_j[0]).date()} a {pd.Timestamp(datas_j[-1]).date()}. "
                    "Taxas % a.a., base 252. A ANBIMA libera gratuitamente só os últimos 5 dias úteis: o histórico cresce com a coleta diária.")
         tipos_c = {"Prefixada": "pre", "Real (IPCA)": "ipca", "Inflação implícita": "implicita"}
         j1, j2, j3 = st.columns([1.3, 1.2, 2])
@@ -2875,43 +2875,6 @@ with aba_jur:
 with aba_mac:
     macro_aba.render(pasta_macro(), excel_bytes)
 
-# ================================================================== metodologia
+# ================================================================== manual do usuário e metodologia
 with aba_met:
-    st.markdown("""
-**Fontes.** Tráfego: ANTT (federais, veículos equivalentes por praça e mês) e ARTESP (SP, tráfego diário agregado por mês).
-AGEMS (MS) e AGERGS (RS) não publicam séries de tráfego em dados abertos (a AGERGS recebe o RETOF mensal das
-concessionárias no SIA, com consulta pública protegida por captcha); para essas SPEs o tráfego vem só da curadoria em
-cadastro/trafego_curadoria.csv do coletor, quando preenchida. Concessões estaduais incluídas: MS (Way 306, Way 112 e
-Caminhos da Celulose/Rota da Celulose) e RS (Rota de Santa Maria/RSC-287 e Caminhos da Serra Gaúcha/Bloco 3). A EGR
-(estatal gaúcha que cobra pedágio sem contrato de concessão) fica fora.
-Financeiro: CVM Dados Abertos (DFP/ITR) de cada SPE com registro, lido com o mesmo código do Price Discovery Scanning
-(anual, trimestral por diferença de acumulados e LTM). Debêntures: SND (cadastro) e ANBIMA (taxa indicativa, duration).
-Acionistas: Formulário de Referência (posição acionária) e curadoria. Juros: ETTJ ANBIMA. Macro: IBGE e BCB.
-
-**Ajustes de concessão (cálculo próprio).**
-- *Receita líquida ajustada*: receita líquida sem a receita de construção (ICPC 01). Sim — a receita líquida exibida já é
-  ajustada pela receita de construção; o custo de construção sai do custo e a margem de construção sai do EBITDA.
-- *EBITDA ajustado*: EBIT + D&A − margem de construção + constituição da provisão de manutenção (ajuste não caixa da
-  DFC). Linhas mistas "provisão e atualização monetária" entram inteiras (a DFC não separa); atualização/AVP pura fica de fora.
-- *EBITDA ajustado pós-arrendamento*: EBITDA ajustado − pagamentos de arrendamento (principal + juros, DFC).
-- *Capex de manutenção*: pagamento/utilização da provisão de manutenção na DFC. Sem a linha, aproximado por saldo
-  inicial + ajuste da DFC (0 se não identificado) − saldo final, marcado como aproximado.
-- *ICSD*: (EBITDA ajustado − arrendamento − IR/CS pagos − capex de manutenção) ÷ (juros + principal pagos). Segunda
-  versão sem o pagamento da provisão.
-- *DL/EBITDA*: com arrendamento ÷ EBITDA ajustado (IFRS 16) e sem arrendamento ÷ EBITDA ajustado pós-arrendamento.
-- *Custo da dívida*: debêntures ponderadas pelo saldo (emissão = escritura; mercado = taxa indicativa ANBIMA), spread
-  sobre o soberano no mesmo prazo — atual (ETTJ ANBIMA de hoje, duration atual) e, para a taxa da escritura, também
-  sobre o soberano da data de emissão (Tesouro Direto: NTN-B/NTN-B Principal para IPCA+, LTN/NTN-F para prefixadas;
-  média das taxas de compra e venda; interpolação linear no prazo original vencimento − emissão; série desde 2005); custo implícito = juros pagos ÷ dívida bruta média (toda a dívida, regime de caixa).
-
-**Prazos contratuais (curadoria).** Início = assinatura do termo de arrolamento e transferência de bens / assunção do
-sistema (ANTT: "Início da Concessão"; ARTESP: mês de início; MG: autorização de início da operação ou FRE; MS/RS:
-assunção do sistema divulgada pela AGEMS/AGERGS ou pelo governo estadual). Contratos
-federais modernizados por aditivo contam o prazo novo a partir do aditivo. Término = início do prazo + prazo, ou a data
-divulgada quando houve prorrogação. Tempo restante = término − hoje; médias do grupo simples e ponderadas pelo EBITDA
-ajustado do último exercício (cálculo próprio).
-
-**Limites.** SPEs sem registro na CVM não têm financeiro. Consolidados por grupo somam SPEs (sem holding, sem
-eliminações). PPPs (concessão patrocinada) têm contabilidade diferente e entram com aviso. Grupo e acionistas marcados
-"validar" ainda não têm documento.
-""")
+    manual_aba.render(st)

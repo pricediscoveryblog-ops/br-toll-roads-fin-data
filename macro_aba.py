@@ -1,8 +1,8 @@
 """
-macro_aba.py — aba "Macro (inflação, PIB, câmbio)" do app Price Discovery Scanning.
+macro_aba.py — aba "Macro (inflação, PIB, câmbio)".
 Lê saidas/macro/ (gerado pelo workflow macro, script macro.py) e mostra IPCA, PIB, PTAX, contas públicas (NFSP e
 dívida), despesas do governo central (RTN), reservas internacionais, balança comercial e o consolidado do Focus.
-Usado também pelo app BR Toll Roads Fin Data (cópia idêntica do arquivo).
+Usado pelo app BR Toll Roads Fin Data.
 """
 import json
 from pathlib import Path

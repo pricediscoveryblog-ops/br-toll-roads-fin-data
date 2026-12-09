@@ -1,6 +1,6 @@
 # BR Toll Roads Fin Data
 
-App Streamlit público do Price Discovery para concessões rodoviárias brasileiras (federais/ANTT, SP/ARTESP, MG/Artemig,
+App Streamlit público para concessões rodoviárias brasileiras (federais/ANTT, SP/ARTESP, MG/Artemig,
 MS/AGEMS e RS/AGERGS).
 
 AGEMS e AGERGS não publicam tráfego em dados abertos: as SPEs de MS (Way 306, Way 112, Caminhos da Celulose) e do RS
@@ -10,11 +10,11 @@ delas vem de `cadastro/trafego_curadoria.csv` do coletor, quando preenchido.
 Abas: visão geral e mapa (pipeline de leilões; legenda por grupo; consolidado de tráfego, receita e EBITDA ajustados, capex, capex de
 manutenção, dívida bruta/líquida e custo da dívida com spread sobre o soberano), pipeline — financeiro (capex, opex, receita e tráfego dos estudos dos leilões), operacional por SPE (tráfego vs PIB,
 financeiro ajustado vs PIB nominal/IPCA/dólar, prazos e ciclo, capex por veículo equivalente e por km, ICSD, DL/EBITDA
-com e sem IFRS 16, estrutura societária e peso no grupo), comparar SPEs (ranking por indicador), Juros (ETTJ) e Macro.
+com e sem IFRS 16, estrutura societária e peso no grupo), comparar SPEs (ranking por indicador), Juros (ETTJ), Macro e
+Manual do usuário (`manual_aba.py`: uso de cada aba, fórmulas dos indicadores e fonte de cada informação).
 
 Dados: coletor público `pricediscoveryblog-ops/coletor-concessoes` (branches `dados` e `dados-financeiro`, cadastro na
-`main`) e séries de juros/macro do Price Discovery Scanning (`pricediscoveryblog-ops/universo-setorial`, `saidas/`).
-`macro_aba.py` é cópia do módulo do Price Discovery Scanning. Métricas calculadas no app são cálculo próprio.
+`main`) e séries de juros/macro de `pricediscoveryblog-ops/universo-setorial` (`saidas/`). Métricas calculadas no app são cálculo próprio.
 
 Mapa (traçado das rodovias): `geo/tracados.geojson`, gerado por `scripts/gerar_tracados.py` e atualizado pelo workflow
 `.github/workflows/tracados.yml` (semanal, manual ou ao mudar o script). Federais: km inicial/final dos trechos concedidos
