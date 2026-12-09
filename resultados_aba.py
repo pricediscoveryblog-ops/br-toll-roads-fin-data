@@ -94,6 +94,13 @@ def carregar() -> tuple[pd.DataFrame, pd.DataFrame]:
             if mp.any():
                 kv = _sa(r.vencedor).split()[0]
                 prop.loc[mp, "vencedor"] = prop.loc[mp, "proponente"].map(lambda n: "sim" if _sa(n).split()[:1] == [kv] else "")
+    # 2º colocado só existe com mais de uma proposta e se não for o próprio vencedor (nomes da ata e da B3 diferem)
+    if "segundo_colocado" in res:
+        _n = pd.to_numeric(res.get("n_proponentes", ""), errors="coerce")
+        _mesmo = [bool(s2) and bool(v) and (_sa(s2).split()[:2] == _sa(v).split()[:2]) for s2, v in
+                  zip(res.segundo_colocado, res.vencedor)]
+        _zera = (_n == 1) | pd.Series(_mesmo, index=res.index)
+        res.loc[_zera, ["segundo_colocado", "oferta_segundo"]] = ""
     for c in ("oferta_vencedora", "aporte_rs", "oferta_segundo", "extensao_km"):
         if c in res:
             res[c + "_n"] = pd.to_numeric(res[c], errors="coerce")
