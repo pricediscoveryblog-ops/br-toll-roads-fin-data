@@ -105,6 +105,12 @@ curadoria.
 **Como usar.**
 - Filtros (botões): agência, tipo (nova concessão/otimização) e origem (pipeline/histórico).
 - Coluna **Proponentes e ofertas**: todos os que deram lance, com a oferta final de cada um (viva-voz quando houve).
+- As quatro primeiras colunas da tabela (data, agência, lote, tipo) ficam fixas ao rolar para a direita.
+- **Concorrência**: número de propostas por leilão, ou a média por ano, região, UF, tipo de leilão ou agência (lote
+  em mais de uma UF/região entra em cada uma).
+- **Distância entre o vencedor e os concorrentes**: oferta final do vencedor menos a do 2º colocado ou menos a média
+  dos demais (p.p. de desconto), ou o próprio desconto vencedor, por lote ou agrupado por ano, região, UF, tipo,
+  agência, nº de proponentes ou grupo do vencedor (caixa com mediana, quartis, média e cada leilão como ponto).
 - **Propostas por leilão**: escolha um leilão para ver a tabela e o gráfico das ofertas de cada proponente.
 - Avisos no topo listam leilões com data passada e resultado ainda não confirmado (aguardando ata, sem confirmação,
   possível adiamento).
@@ -112,6 +118,8 @@ curadoria.
 **Análises possíveis.**
 - Apetite do mercado por projeto: número de proponentes e quem disputou.
 - Agressividade do lance: desconto vencedor e vantagem sobre o 2º colocado (quanto o vencedor "deixou na mesa").
+- Se a concorrência (nº de propostas) muda com a região, o ano ou o tipo de leilão, e se leilões mais disputados
+  terminam com o vencedor mais próximo do 2º colocado.
 - Ligar o desconto vencedor à aba Pipeline — financeiro (deslizador de deságio na tarifa) para ver a TIR implícita do
   lance vencedor frente à do estudo — a margem de segurança do vencedor.
 """),

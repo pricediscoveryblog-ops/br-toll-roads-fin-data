@@ -277,6 +277,132 @@ def _pills(st, col, rotulo, opcoes, key):
     return list(v or [])
 
 
+REGIAO_UF = {"AC": "Norte", "AM": "Norte", "AP": "Norte", "PA": "Norte", "RO": "Norte", "RR": "Norte", "TO": "Norte",
+             "AL": "Nordeste", "BA": "Nordeste", "CE": "Nordeste", "MA": "Nordeste", "PB": "Nordeste", "PE": "Nordeste",
+             "PI": "Nordeste", "RN": "Nordeste", "SE": "Nordeste", "DF": "Centro-Oeste", "GO": "Centro-Oeste",
+             "MS": "Centro-Oeste", "MT": "Centro-Oeste", "ES": "Sudeste", "MG": "Sudeste", "RJ": "Sudeste",
+             "SP": "Sudeste", "PR": "Sul", "RS": "Sul", "SC": "Sul"}
+AGRUP = {"Lote": None, "Ano do leilão": "ano", "Região": "regiao", "UF": "uf", "Tipo de leilão": "tipo_rot",
+         "Agência": "agencia", "Nº de proponentes": "faixa_n", "Grupo do vencedor": "grupo_v"}
+
+
+def _base_analise(f: pd.DataFrame, prop: pd.DataFrame, grupos=()) -> pd.DataFrame:
+    """Uma linha por leilão realizado com nº de propostas, desconto vencedor, distância para o 2º e para a média dos
+    demais (só leilões por desconto na tarifa, em p.p.) — cálculo próprio."""
+    b = f[f.situacao_leilao.str.startswith("realizado")].copy()
+    b["ano"] = b.data.dt.year.astype("Int64").astype(str)
+    b["rotulo"] = b.lote.str.slice(0, 42) + " (" + b.ano + ")"
+    b["faixa_n"] = b.n_prop_n.map(lambda n: "" if pd.isna(n) else ("1 (proposta única)" if n == 1 else
+                                                                    "2" if n == 2 else "3" if n == 3 else "4 ou mais"))
+    gcur = b.get("grupo", pd.Series([""] * len(b), index=b.index))
+    b["grupo_v"] = [g or grupo_do_vencedor(v, grupos) for g, v in zip(gcur, b.vencedor)]
+    b["desc_tarifa"] = b.unidade.astype(str).eq("% de desconto")
+    b["dist_2o"] = (b.oferta_vencedora_n - b.oferta_segundo_n).where(b.desc_tarifa)
+    med = {}
+    if not prop.empty:
+        for i, g in prop.groupby("id_pipeline"):
+            fin = {}
+            for r in g.sort_values("etapa").itertuples():   # viva-voz (oferta final) substitui a proposta escrita
+                fin[r.proponente] = (r.oferta_n, r.vencedor == "sim" or fin.get(r.proponente, (None, False))[1])
+            outros = [v for v, w in fin.values() if not w and pd.notna(v)]
+            if outros:
+                med[i] = sum(outros) / len(outros)
+    b["media_demais"] = b.id_pipeline.map(med)
+    b["dist_media"] = (b.oferta_vencedora_n - b.media_demais).where(b.desc_tarifa)
+    b["desc_vencedor"] = b.oferta_vencedora_n.where(b.desc_tarifa)
+    return b
+
+
+def _explode(b: pd.DataFrame, chave: str) -> pd.DataFrame:
+    """Lote em mais de uma UF/região entra em cada uma delas (mesmo peso)."""
+    if chave not in ("uf", "regiao"):
+        return b.assign(**({chave: b[chave]} if chave in b else {}))
+    e = b.assign(uf=b.ufs.astype(str).str.split("/")).explode("uf")
+    e["uf"] = e.uf.str.strip()
+    e = e[e.uf.isin(REGIAO_UF)]
+    e["regiao"] = e.uf.map(REGIAO_UF)
+    if chave == "regiao":
+        e = e.drop_duplicates(["id_pipeline", "regiao"])
+    return e
+
+
+def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=()) -> None:
+    b = _base_analise(f, prop, grupos)
+    if b.empty:
+        return
+    st.subheader("Concorrência: número de propostas por leilão")
+    c1, c2 = st.columns([3, 2])
+    ag = c1.radio("Agrupar por", ["Lote", "Ano do leilão", "Região", "UF", "Tipo de leilão", "Agência"],
+                  horizontal=True, key="rl_np_ag")
+    bn = b[b.n_prop_n.notna()]
+    if ag == "Lote":
+        d = bn.sort_values("data")
+        fig = go.Figure(go.Bar(x=d.rotulo, y=d.n_prop_n, text=d.n_prop_n.astype(int), textposition="outside",
+                               marker_color=d.agencia.map({"ANTT": "#1f77b4", "ARTESP": "#ff7f0e", "Artemig": "#2ca02c",
+                                                           "AGEMS": "#9467bd", "AGERGS": "#8c564b"}).fillna("#7f7f7f"),
+                               customdata=d[["agencia", "vencedor"]].values,
+                               hovertemplate="%{x}<br>%{customdata[0]}<br>Propostas: %{y}<br>Vencedor: %{customdata[1]}<extra></extra>"))
+        fig.add_hline(y=bn.n_prop_n.mean(), line_dash="dot", annotation_text=f"média {bn.n_prop_n.mean():.1f}".replace(".", ","))
+        fig.update_layout(height=430, margin=dict(t=30, b=10), yaxis_title="Nº de propostas", xaxis_tickangle=-45)
+    else:
+        k = AGRUP[ag]
+        e = _explode(bn, k)
+        g = e.groupby(k).agg(media=("n_prop_n", "mean"), lotes=("id_pipeline", "nunique"),
+                             unica=("n_prop_n", lambda x: (x == 1).mean())).reset_index().sort_values(k)
+        fig = go.Figure(go.Bar(x=g[k], y=g.media, text=[f"{m:.1f} ({n})".replace(".", ",") for m, n in zip(g.media, g.lotes)],
+                               textposition="outside", customdata=g[["lotes", "unica"]].values,
+                               hovertemplate="%{x}<br>Média de propostas: %{y:.2f}<br>Leilões: %{customdata[0]}"
+                                             "<br>Com proposta única: %{customdata[1]:.0%}<extra></extra>"))
+        fig.update_layout(height=400, margin=dict(t=30, b=10), yaxis_title="Média de propostas por leilão")
+    st.plotly_chart(fig, width="stretch")
+    c2.caption("Rótulo das barras agrupadas: média de propostas (nº de leilões). Lote em mais de uma UF/região entra em "
+               "cada uma. Leilões sem o número de propostas na fonte ficam fora — cálculo próprio.")
+
+    st.subheader("Distância entre o vencedor e os concorrentes")
+    m1, m2 = st.columns(2)
+    med = m1.radio("Medida", ["Vencedor − 2º colocado", "Vencedor − média dos demais", "Desconto vencedor"],
+                   horizontal=True, key="rl_dist_med",
+                   help="Em pontos percentuais de desconto sobre a tarifa básica de pedágio. Ofertas finais (viva-voz "
+                        "quando houve). Só leilões decididos por desconto na tarifa; outorga em R$ e PPPs ficam fora.")
+    col = {"Vencedor − 2º colocado": "dist_2o", "Vencedor − média dos demais": "dist_media",
+           "Desconto vencedor": "desc_vencedor"}[med]
+    ag2 = m2.radio("Agrupar por", list(AGRUP), horizontal=True, key="rl_dist_ag")
+    bd = b[b[col].notna()]
+    if bd.empty:
+        st.info("Sem leilões com essa medida no filtro atual.")
+        return
+    unid = "p.p." if col != "desc_vencedor" else "%"
+    if ag2 == "Lote":
+        d = bd.sort_values(col, ascending=False)
+        fig = go.Figure(go.Bar(x=d.rotulo, y=d[col], text=[f"{v:.2f}".replace(".", ",") for v in d[col]],
+                               textposition="outside", customdata=d[["vencedor", "n_prop_n"]].values,
+                               hovertemplate="%{x}<br>%{y:.2f} " + unid + "<br>Vencedor: %{customdata[0]}"
+                                             "<br>Propostas: %{customdata[1]}<extra></extra>"))
+        fig.add_hline(y=bd[col].mean(), line_dash="dot", annotation_text=f"média {bd[col].mean():.2f}".replace(".", ","))
+        fig.update_layout(height=430, margin=dict(t=30, b=10), yaxis_title=f"{med} ({unid})", xaxis_tickangle=-45)
+        st.plotly_chart(fig, width="stretch")
+    else:
+        k = AGRUP[ag2]
+        e = _explode(bd, k)
+        e = e[e[k].astype(str).ne("")]
+        ordem = sorted(e[k].astype(str).unique())
+        fig = go.Figure()
+        for gname in ordem:
+            v = e[e[k].astype(str) == gname]
+            fig.add_box(y=v[col], name=gname, boxpoints="all", jitter=0.4, pointpos=0, boxmean=True,
+                        text=v.rotulo, hovertemplate="%{text}<br>%{y:.2f} " + unid + "<extra></extra>")
+        fig.update_layout(height=430, margin=dict(t=30, b=10), yaxis_title=f"{med} ({unid})", showlegend=False)
+        st.plotly_chart(fig, width="stretch")
+        t = e.groupby(k)[col].agg(["mean", "median", "min", "max", "count"]).reset_index()
+        t.columns = [ag2, "Média", "Mediana", "Mínimo", "Máximo", "Leilões"]
+        st.dataframe(t, hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.2f") for c in ["Média", "Mediana", "Mínimo", "Máximo"]})
+    st.caption("Distância = oferta final do vencedor − oferta final do 2º colocado (ou − média dos demais proponentes), em "
+               "pontos percentuais de desconto: mede quanto o vencedor ofertou além do necessário para ganhar (\"dinheiro "
+               "deixado na mesa\"). Leilões com proposta única não têm distância. Caixa: mediana e quartis; tracejado: "
+               "média; cada ponto é um leilão. Lote em mais de uma UF/região entra em cada uma — cálculo próprio.")
+
+
 def render(st, baixar_botao, grupos=()) -> None:
     res, prop = carregar()
     st.caption("Resultado dos leilões dos lotes do pipeline e, como histórico, dos leilões rodoviários desde 2022 (federais e "
@@ -335,7 +461,11 @@ def render(st, baixar_botao, grupos=()) -> None:
         "Observação": f.get("obs", ""), "Ata": f.get("fonte_ata", ""), "B3": f.get("fonte_b3", ""),
         "Fonte (curadoria)": f.get("fonte_curadoria", ""), "Projeto": f.get("url_projeto", "")})
     st.dataframe(tab, hide_index=True, width="stretch",
-                 column_config={"Aporte (R$ mi)": st.column_config.NumberColumn(format="%.1f"),
+                 column_config={"Data": st.column_config.TextColumn("Data", pinned=True),
+                                "Agência": st.column_config.TextColumn("Agência", pinned=True),
+                                "Lote": st.column_config.TextColumn("Lote", pinned=True),
+                                "Tipo": st.column_config.TextColumn("Tipo", pinned=True),
+                                "Aporte (R$ mi)": st.column_config.NumberColumn(format="%.1f"),
                                 "Proponentes": st.column_config.NumberColumn(format="%d"),
                                 "Ata": st.column_config.LinkColumn("Ata", display_text="ata"),
                                 "B3": st.column_config.LinkColumn("B3", display_text="notícia"),
@@ -350,6 +480,8 @@ def render(st, baixar_botao, grupos=()) -> None:
                "cada proponente (viva-voz quando houve lance, senão a proposta escrita), em ordem. 2º colocado, "
                "vantagem sobre ele e grupo do vencedor: cálculo próprio. Leilão realizado entra sozinho no mapa e no "
                "Operacional por SPE, no grupo do vencedor, com aviso de homologação pendente, até a SPE ser cadastrada.")
+
+    _analises(st, f, prop, grupos)
 
     # ---- propostas de um leilão
     com_prop = [i for i in f.id_pipeline if not prop.empty and prop.id_pipeline.eq(i).any()]
