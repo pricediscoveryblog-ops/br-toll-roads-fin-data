@@ -1,4 +1,34 @@
 id_pipeline;ordem;proponente;etapa;oferta;unidade;vencedor
+H-ANTT-PRL1;1;Infraestrutura Holding XXI. S.A;proposta escrita;18.25;% de desconto;sim
+H-ANTT-PRL1;2;Consórcio Infraestrutura PR;proposta escrita;8.30;% de desconto;
+H-ANTT-BHJF;1;Consórcio Infraestrutura MG;proposta escrita;11.21;% de desconto;sim
+H-ANTT-BHJF;2;Consórcio Vetor Norte;proposta escrita;0.00;% de desconto;
+H-ANTT-BHJF;3;CCR S.A;proposta escrita;1.00;% de desconto;
+H-ANTT-BR381;1;4UM Fundo De Investimento Em Participações Em Infraestrutura De Responsabilidade Limitada;proposta escrita;0.94;% de desconto;
+H-ANTT-BR381;2;Opportunity Dinâmico Fundo De Investimentos Em Participações Multiestratégia Investimento No Exterior S.A;proposta escrita;0.10;% de desconto;
+H-ANTT-CRISTAIS;1;BTG Pactual Infraestrutura III;proposta escrita;7.50;% de desconto;
+H-ANTT-CRISTAIS;2;CCR S.A;proposta escrita;1.75;% de desconto;
+H-ANTT-CRISTAIS;3;Consórcio Nova BR 040;proposta escrita;9.09;% de desconto;
+H-ANTT-CRISTAIS;4;VINCI Highways S.A.S;proposta escrita;14.32;% de desconto;sim
+H-ANTT-ZEBU;1;Rotas do Brasil S.A;proposta escrita;11.78;% de desconto;sim
+H-ANTT-ZEBU;2;BTG Pactual Infraestrutura III;proposta escrita;8.00;% de desconto;
+H-ANTT-ZEBU;1;Rotas do Brasil S.A;viva-voz (oferta final);15.30;% de desconto;sim
+H-ANTT-ZEBU;2;BTG Pactual Infraestrutura III;viva-voz (oferta final);15.20;% de desconto;
+H-ANTT-PRL3;1;CCR S.A;proposta escrita;21.10;% de desconto;sim
+H-ANTT-PRL3;2;Consórcio Paraná 4um Opportunity;proposta escrita;16.42;% de desconto;
+H-ANTT-PRL3;3;Consórcio Infraestrutura PR;proposta escrita;24.18;% de desconto;
+H-ANTT-PRL3;4;Infra BR V Missouri Holding I S.A;proposta escrita;22.00;% de desconto;
+H-ANTT-PRL3;1;CCR S.A;viva-voz (oferta final);26.60;% de desconto;sim
+H-ANTT-ROTAVERDE;1;Consórcio Rota Verde Goiás;proposta escrita;15.27;% de desconto;sim
+H-ANTT-ROTAVERDE;2;BTG Pactual Infraestrutura III;proposta escrita;13.50;% de desconto;
+H-ANTT-ROTAVERDE;3;Consórcio Rota Cerrado;proposta escrita;10.88;% de desconto;
+H-ANTT-ROTAVERDE;4;Consórcio Infraestrutura GO;proposta escrita;0.90;% de desconto;
+H-ANTT-ROTAVERDE;1;Consórcio Rota Verde Goiás;viva-voz (oferta final);18.07;% de desconto;sim
+H-ANTT-PRL6;1;Consórcio Infraestrutura PR;proposta escrita;0.08;% de desconto;
+H-ANTT-AGRONORTE;1;Consórcio 4Um-Opportunity-BR-364/RO;proposta escrita;0.05;% de desconto;
+H-ANTT-JFRIO;1;Sacyr Concessões e Participações do Brasil LTDA;proposta escrita;1.00;% de desconto;
+H-ANTT-JFRIO;2;Consórcio Nova Estrada Real;proposta escrita;14.00;% de desconto;sim
+H-ANTT-JFRIO;3;EPR Participações S.A;proposta escrita;3.08;% de desconto;
 H-ANTT-ROTAAGRO;1;Consórcio Rota do Cerrado;proposta escrita;10.55;% de desconto;
 H-ANTT-ROTAAGRO;2;Consórcio Rota Agro Brasil;proposta escrita;17.18;% de desconto;sim
 H-ANTT-ROTAAGRO;3;EPR Participações S.A;proposta escrita;10.80;% de desconto;
@@ -6,11 +36,27 @@ H-ANTT-ROTAAGRO;4;VF Gomes Participações Ltda;proposta escrita;0.00;% de desco
 H-ANTT-ROTAAGRO;5;Way Concessões S.A;proposta escrita;16.10;% de desconto;
 H-ANTT-ROTAAGRO;2;Consórcio Rota Agro Brasil;viva-voz (oferta final);19.70;% de desconto;sim
 H-ANTT-ROTAAGRO;5;Way Concessões S.A;viva-voz (oferta final);19.60;% de desconto;
+H-ANTT-PRL4;1;Consórcio Infraestrutura PR;proposta escrita;18.52;% de desconto;sim
+H-ANTT-PRL4;2;Mota-Engil Latam Portugal, S.A;proposta escrita;6.23;% de desconto;
+H-ANTT-PRL4;3;Motiva Infraestrutura de Mobilidade S.A;proposta escrita;9.14;% de desconto;
+H-ANTT-PRL4;4;Reúne Rodovias Holding S.A;proposta escrita;21.20;% de desconto;
+H-ANTT-PRL4;1;Consórcio Infraestrutura PR;viva-voz (oferta final);21.30;% de desconto;sim
+H-ANTT-PRL4;4;Reúne Rodovias Holding S.A;viva-voz (oferta final);21.20;% de desconto;
+H-ANTT-PRL5;1;Reune Rodovias Holding II S.A;proposta escrita;23.83;% de desconto;sim
+H-ANTT-PRL5;2;Way Concessões S.A;proposta escrita;16.70;% de desconto;
 H-ANTT-SERTANEJA;1;Consórcio Rota do Cerrado;proposta escrita;20.36;% de desconto;
 H-ANTT-SERTANEJA;2;Way Concessões S.A;proposta escrita;24.80;% de desconto;sim
 H-ANTT-SERTANEJA;3;Consórcio Caminho do Cerrado;proposta escrita;14.00;% de desconto;
 H-ANTT-SERTANEJA;4;Vinci Highways do Brasil - Participações S.A;proposta escrita;20.11;% de desconto;
 H-ANTT-SERTANEJA;2;Way Concessões S.A;viva-voz (oferta final);24.80;% de desconto;sim
+H-ANTT-FERNAODIAS;1;MoBva Infraestrutura de Mobilidade S.A;proposta escrita;17.05;% de desconto;sim
+H-ANTT-FERNAODIAS;2;Consórcio Infraestrutura MG;proposta escrita;11.25;% de desconto;
+H-ANTT-FERNAODIAS;3;Arteis S.A;proposta escrita;0.00;% de desconto;
+H-ANTT-GERAIS;1;Brasil Rodovias Fundo de Investimento Em Participações Multiestratégia Responsabilidade Limitada;proposta escrita;0.01;% de desconto;
+H-ANTT-GERAIS;2;Ecorodovias Concessões e Serviços S.A;proposta escrita;13.50;% de desconto;sim
+H-ANTT-GERAIS;3;Consórcio Atlas Rodovias;proposta escrita;13.70;% de desconto;
+H-ANTT-GERAIS;2;Ecorodovias Concessões e Serviços S.A;viva-voz (oferta final);19.00;% de desconto;sim
+H-ANTT-GERAIS;3;Consórcio Atlas Rodovias;viva-voz (oferta final);18.90;% de desconto;
 H-ANTT-SERTOES;1;Consórcio Atlas Rodovias;proposta escrita;16.00;% de desconto;
 H-ANTT-SERTOES;2;Consórcio Via dos Sertões;proposta escrita;13.10;% de desconto;
 H-ANTT-SERTOES;3;Consórcio 116 Sertões;proposta escrita;18.17;% de desconto;sim
