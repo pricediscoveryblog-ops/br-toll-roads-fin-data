@@ -116,6 +116,7 @@ import macro_aba
 import pipeline_fin
 import mef_spe
 import manual_aba
+import resultados_aba
 
 st.set_page_config(page_title="BR Toll Roads Fin Data", page_icon="🛣️", layout="wide")
 RAW = "https://raw.githubusercontent.com/pricediscoveryblog-ops/"
@@ -326,6 +327,8 @@ def pipeline_leiloes(versao: tuple = ()) -> tuple[pd.DataFrame, pd.DataFrame, di
         cad_p = pd.read_csv(ARQ_PIPE_CAD, sep=";", dtype=str, keep_default_na=False)
     except Exception:  # noqa: BLE001
         return pd.DataFrame(), pd.DataFrame(), {}
+    # lote com leilão realizado sai do pipeline e fica só na aba "Resultados dos leilões" (resultados_aba)
+    cad_p = cad_p[~cad_p.id_pipeline.isin(resultados_aba.ids_leiloados())].copy()
     cad_p["data"] = pd.to_datetime(cad_p.data_leilao, errors="coerce")
     cad_p["status_rot"] = cad_p.status.map(PIPE_STATUS).fillna("Pipeline estudo")
     linhas = []
@@ -1163,8 +1166,8 @@ st.sidebar.caption("Dados abertos ANTT, ARTESP, CVM, SND, ANBIMA, IBGE e BCB; ca
                    "Grupo marcado 'validar' vem de conhecimento prévio, ainda sem documento.")
 
 st.title("BR Toll Roads Fin Data")
-aba_mapa, aba_pipe, aba_op, aba_comp, aba_jur, aba_mac, aba_met = st.tabs(
-    ["Visão geral e mapa", "Pipeline — financeiro", "Operacional por SPE", "Comparar SPEs", "Juros (ETTJ)",
+aba_mapa, aba_pipe, aba_res, aba_op, aba_comp, aba_jur, aba_mac, aba_met = st.tabs(
+    ["Visão geral e mapa", "Pipeline — financeiro", "Resultados dos leilões", "Operacional por SPE", "Comparar SPEs", "Juros (ETTJ)",
      "Macro (inflação, PIB, câmbio)", "Manual do usuário"])
 pj = carregar_juros()
 sob_td = ler_soberano()
@@ -1200,7 +1203,8 @@ with aba_mapa:
     _cm1, _cm2 = st.columns([1, 2])
     tracado = _cm1.checkbox("Mostrar traçado das rodovias", value=True, key="map_tracado")
     _stp = [ARQ_PIPE_GEO.stat(), ARQ_PIPE_CAD.stat()] if ARQ_PIPE_GEO.exists() and ARQ_PIPE_CAD.exists() else []
-    pipe_cad, pipe_tr, pipe_mon = pipeline_leiloes(tuple((x.st_mtime_ns, x.st_size) for x in _stp))
+    pipe_cad, pipe_tr, pipe_mon = pipeline_leiloes(tuple((x.st_mtime_ns, x.st_size) for x in _stp)
+                                                   + resultados_aba.versao())
     pipe_ver = _cm2.multiselect("Pipeline de leilões (novas concessões ANTT e ARTESP)", list(PIPE_COR),
                                 default=list(PIPE_COR), key="map_pipeline",
                                 help="Pipeline edital: edital publicado, com data de leilão. Pipeline estudo: estudos "
@@ -1345,7 +1349,8 @@ with aba_mapa:
                    "publica o km, pelas descrições de local do SNV — cálculo próprio); Polo Goiânia (rodovias estaduais "
                    "de GO) e Circuito das Águas (SP, sem km publicados) pelo OpenStreetMap, recortado na região do "
                    "projeto e, no caso de SP, sem os trechos já concedidos — traçado preliminar, cálculo próprio. "
-                   "Critérios por trecho em geo/pipeline_trechos.csv.")
+                   "Critérios por trecho em geo/pipeline_trechos.csv. Lote cujo leilão já foi realizado sai desta "
+                   "lista e do mapa e passa para a aba Resultados dos leilões.")
         # alerta: a página da ANTT tem projeto novo (ou que mudou de grupo) e o cadastro ainda não acompanha
         if pipe_mon.get("projetos"):
             from urllib.parse import unquote as _unq
@@ -2826,11 +2831,18 @@ with aba_comp:
 # ================================================================== pipeline — financeiro dos leilões
 with aba_pipe:
     _stp2 = [ARQ_PIPE_GEO.stat(), ARQ_PIPE_CAD.stat()] if ARQ_PIPE_GEO.exists() and ARQ_PIPE_CAD.exists() else []
-    _pcad, _, _ = pipeline_leiloes(tuple((x.st_mtime_ns, x.st_size) for x in _stp2))
+    _pcad, _, _ = pipeline_leiloes(tuple((x.st_mtime_ns, x.st_size) for x in _stp2) + resultados_aba.versao())
     try:
         pipeline_fin.montar(st, _pcad, pasta_macro, excel_bytes)
     except Exception as _e:  # noqa: BLE001
         st.error(f"Não foi possível montar a aba do pipeline: {_e}")
+
+# ================================================================== resultados dos leilões do pipeline
+with aba_res:
+    try:
+        resultados_aba.render(st, baixar_botao)
+    except Exception as _e:  # noqa: BLE001
+        st.error(f"Não foi possível montar a aba de resultados dos leilões: {_e}")
 
 with aba_jur:
     if pj.empty:

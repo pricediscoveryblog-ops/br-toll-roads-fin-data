@@ -79,7 +79,31 @@ durante o ciclo de investimento, o payback e a TIR.
 - Sensibilidade da TIR ao deságio do lance e ao sobrecusto de obras (margem de segurança do projeto).
 - Comparar a TIR própria do FCFF com a TIR publicada no edital/estudo.
 """),
-    ("3. Operacional por SPE", r"""
+    ("3. Resultados dos leilões", r"""
+**O que mostra.** O resultado de cada leilão do pipeline cuja data já passou: se ocorreu, vencedor, critério (desconto
+na tarifa básica de pedágio ou outorga), oferta vencedora, aporte de recursos, número de proponentes, 2º colocado e a
+proposta de cada participante (proposta escrita e oferta final no viva-voz). Inclui também alguns leilões recentes como
+histórico (marcados "Histórico (fora do pipeline)").
+
+**Como funciona.** A partir do dia seguinte à data prevista do leilão, um robô verifica, duas vezes por dia, as atas da
+Comissão de Outorga / Comissão de Processo Competitivo na página do projeto na ANTT e as notícias de leilões da B3. Com
+o leilão confirmado, o lote **sai do pipeline** (mapa, tabela do pipeline e aba Pipeline — financeiro) e fica só aqui.
+Leilão deserto, adiado ou ainda sem confirmação continua no pipeline. A SPE vencedora entra no mapa e no Operacional
+por SPE quando o contrato é assinado e ela é cadastrada.
+
+**Como usar.**
+- Filtros (botões): agência, tipo (nova concessão/otimização) e origem (pipeline/histórico).
+- **Propostas por leilão**: escolha um leilão para ver a tabela e o gráfico das ofertas de cada proponente.
+- Avisos no topo listam leilões com data passada e resultado ainda não confirmado (aguardando ata, sem confirmação,
+  possível adiamento).
+
+**Análises possíveis.**
+- Apetite do mercado por projeto: número de proponentes e quem disputou.
+- Agressividade do lance: desconto vencedor e vantagem sobre o 2º colocado (quanto o vencedor "deixou na mesa").
+- Ligar o desconto vencedor à aba Pipeline — financeiro (deslizador de deságio na tarifa) para ver a TIR implícita do
+  lance vencedor frente à do estudo — a margem de segurança do vencedor.
+"""),
+    ("4. Operacional por SPE", r"""
 **O que mostra.** Ficha completa de uma SPE: contrato, tráfego, financeiro ajustado (CVM), dívida e debêntures,
 capex, ICSD e alavancagem, tráfego de equilíbrio, estrutura societária, peso no grupo, realizado × estudo do leilão e
 tempo restante da concessão frente às demais do grupo.
@@ -118,7 +142,7 @@ tempo restante da concessão frente às demais do grupo.
   no leilão (risco de demanda).
 - Onde está a SPE na cadeia societária (holding, subholding, mezanino) e quanto ela pesa no grupo.
 """),
-    ("4. Comparar SPEs", r"""
+    ("5. Comparar SPEs", r"""
 **O que mostra.** Ranking de todas as SPEs do filtro por qualquer indicador, com medianas de referência, evolução no
 tempo, tabela com percentis e gráfico de dispersão entre dois indicadores.
 
@@ -140,7 +164,7 @@ tempo, tabela com percentis e gráfico de dispersão entre dois indicadores.
 - Comparar concessões em fase parecida do contrato (início com obras pesadas × fim de contrato).
 - Relações entre variáveis — ex.: densidade de tráfego (VDM por km) × crescimento; margem × % de pesados.
 """),
-    ("5. Juros (ETTJ)", r"""
+    ("6. Juros (ETTJ)", r"""
 **O que mostra.** Curvas prefixada, real (IPCA) e inflação implícita da ANBIMA, em qualquer data da base, e o histórico
 de vértices.
 
@@ -151,7 +175,7 @@ prazo máximo. No histórico, escolha os vértices (anos) e baixe o CSV.
 movimento da curva entre datas; inflação implícita para projetar reajustes tarifários; referência para spreads de
 debêntures.
 """),
-    ("6. Macro (inflação, PIB, câmbio)", r"""
+    ("7. Macro (inflação, PIB, câmbio)", r"""
 **O que mostra.** IPCA, PIB real e nominal, câmbio (PTAX), expectativas do Focus, contas públicas (resultado primário e
 nominal, dívida), despesas e receitas do Governo Central, reservas internacionais e balança comercial.
 
@@ -188,6 +212,7 @@ METODOLOGIA_FONTES = r"""
 | Contas públicas, reservas, balança comercial | BCB — SGS (NFSP, DBGG/DLSP, reservas 13982, BPM6 22708/22709) |
 | Despesas do Governo Central | Tesouro Nacional — Resultado do Tesouro Nacional (RTN) |
 | Pipeline de leilões (cadastro) | ANTT — "Novos projetos de concessão" (Editais = pipeline edital; Estudos em andamento = pipeline estudo); SPI-SP — projetos qualificados do PPI-SP (eixo Rodovias); Ministério dos Transportes (otimizações em estudo) |
+| Resultado dos leilões (propostas, viva-voz, vencedor, aporte) | ANTT — atas da Comissão de Outorga / Comissão de Processo Competitivo na página de cada projeto; B3 — notícias de leilões; curadoria (geo/resultados_curadoria.csv) |
 | Capex/opex/receita/tráfego dos estudos | Páginas dos projetos (totais publicados) e MEF de referência no data room público da ANTT |
 | Traçado das rodovias | DNIT — SNV; ANTT — trechos concedidos (km); ARTESP — malha rodoviária (KMZ); DER-PR (SRE); AGESUL-MS (SRE 2024); DAER/IEDE-RS; OpenStreetMap (traçados preliminares do pipeline) |
 """

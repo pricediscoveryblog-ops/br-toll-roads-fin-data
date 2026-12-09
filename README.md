@@ -56,3 +56,14 @@ na aba), preços de hoje pelo IPCA, nominal com IPCA realizado + Focus + IPCA de
 do traçado em cada UF.
 
 Ainda sem traçado: lotes antigos da ARTESP sem KMZ (TEBE, Triângulo do Sol, ViaOeste).
+
+## Resultados dos leilões (workflow `resultados-leiloes`)
+
+`scripts/coletar_resultados.py` roda duas vezes por dia. Para cada lote de `geo/pipeline_leiloes.csv` (e de
+`geo/leiloes_historico.csv`) com data de leilão já passada (a partir de D+1), lê as atas da Comissão de Outorga /
+Comissão de Processo Competitivo na página do projeto na ANTT (proposta escrita de cada proponente, viva-voz, vencedor,
+aporte; inabilitação na ata de julgamento) e as notícias de leilões da B3. Grava `geo/resultados_leiloes.csv`,
+`geo/resultados_propostas.csv` e `geo/resultados_log.json`. Lote com leilão realizado sai do pipeline no app (mapa,
+tabela e aba Pipeline — financeiro) e aparece na aba "Resultados dos leilões". Correções manuais:
+`geo/resultados_curadoria.csv` (campos não vazios substituem o automático) e `geo/resultados_propostas_curadoria.csv`
+(substitui todas as propostas do lote).
