@@ -1,6 +1,6 @@
 name: trafego-divulgado
 
-# Tráfego mensal divulgado pelas concessionárias ao mercado (RI do grupo; hoje Motiva) ->
+# Tráfego mensal divulgado pelas concessionárias ao mercado (RI do grupo: Motiva e Ecorodovias) ->
 # trafego_divulgado/trafego_concessionarias.csv
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
       - "scripts/coletar_trafego_concessionarias.py"
       - ".github/workflows/trafego_divulgado.yml"
   schedule:
-    - cron: "43 13 * * 3"   # quartas, 10:43 BRT (a Motiva publica no 7º dia útil do mês)
+    - cron: "43 13 * * 3"   # quartas, 10:43 BRT (Ecorodovias ~5º e Motiva 7º dia útil do mês)
 
 permissions:
   contents: write
@@ -28,7 +28,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Dependências
-        run: pip install -q "pandas>=2.2" "openpyxl>=3.1" "requests>=2.31"
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q poppler-utils tesseract-ocr
+          pip install -q "pandas>=2.2" "openpyxl>=3.1" "requests>=2.31" "pdfplumber>=0.11"
       - name: Coletar
         run: python scripts/coletar_trafego_concessionarias.py
       - name: Commitar se mudou
