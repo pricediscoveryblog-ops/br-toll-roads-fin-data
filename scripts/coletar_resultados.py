@@ -550,8 +550,13 @@ def processar(lote: dict, hoje: date, noticias: list[dict], anterior: dict, log:
             obs.append("aviso na página do projeto: " + "; ".join(sorted(set(avisos)))[:300])
         else:
             r["situacao_leilao"] = "sem confirmação" if dias > DIAS_SEM_CONFIRMACAO else "aguardando ata"
+    # vencedor da nota da B3 com nome diferente do da ata: vale a proposta de maior oferta (desconto ou outorga)
+    if props and r.get("vencedor") and not any(chave_nome(p["proponente"]) == chave_nome(r["vencedor"]) for p in props):
+        melhor = max((p for p in props if p["oferta"] is not None), key=lambda p: p["oferta"], default=None)
+        if melhor:
+            r["vencedor"] = melhor["proponente"]
     # 2º colocado (pela proposta escrita; com viva-voz, pela oferta final quando lida) — cálculo próprio
-    if props and r.get("vencedor"):
+    if props and r.get("vencedor") and len({p["proponente"] for p in props}) > 1:
         kv = chave_nome(r["vencedor"])
         fin = {}
         for p in props:
