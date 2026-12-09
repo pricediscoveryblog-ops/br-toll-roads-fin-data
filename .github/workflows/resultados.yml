@@ -46,12 +46,16 @@ jobs:
         run: |
           git config user.name "resultados-bot"
           git config user.email "resultados-bot@users.noreply.github.com"
-          git add geo/resultados_leiloes.csv geo/resultados_propostas.csv geo/resultados_log.json
-          # o log muda a cada execução: só commita se os resultados mudaram
-          if git diff --cached --quiet -- geo/resultados_leiloes.csv geo/resultados_propostas.csv; then echo "sem mudança"; exit 0; fi
-          git commit -q -m "resultados de leilões $(date -u +%Y-%m-%d)"
+          # outro run pode ter gravado os mesmos arquivos: guarda as saídas, alinha com o main e reaplica (sem rebase)
+          mkdir -p /tmp/saida && cp geo/resultados_leiloes.csv geo/resultados_propostas.csv geo/resultados_log.json /tmp/saida/
           for i in 1 2 3; do
-            git pull -q --rebase origin main && git push -q && exit 0
+            git fetch -q origin main && git reset -q --hard origin/main
+            cp /tmp/saida/* geo/
+            git add geo/resultados_leiloes.csv geo/resultados_propostas.csv geo/resultados_log.json
+            # o log muda a cada execução: só commita se os resultados mudaram
+            if git diff --cached --quiet -- geo/resultados_leiloes.csv geo/resultados_propostas.csv; then echo "sem mudança"; exit 0; fi
+            git commit -q -m "resultados de leilões $(date -u +%Y-%m-%d)"
+            git push -q origin HEAD:main && exit 0
             sleep 5
           done
           exit 1
