@@ -82,8 +82,10 @@ durante o ciclo de investimento, o payback e a TIR.
     ("3. Resultados dos leilões", r"""
 **O que mostra.** O resultado de cada leilão do pipeline cuja data já passou: se ocorreu, vencedor, critério (desconto
 na tarifa básica de pedágio ou outorga), oferta vencedora, aporte de recursos, número de proponentes, 2º colocado e a
-proposta de cada participante (proposta escrita e oferta final no viva-voz). Inclui também alguns leilões recentes como
-histórico (marcados "Histórico (fora do pipeline)").
+proposta de cada participante (proposta escrita e oferta final no viva-voz). Inclui também, como histórico (marcado "Histórico
+(fora do pipeline)"), os leilões rodoviários realizados desde 2022: federais (ANTT, concessões novas, relicitações e
+otimizações) e estaduais de SP, MG, MS e RS. Nos federais, as propostas vêm das atas da ANTT; nos estaduais, da nota
+da B3 ou do noticiário, por curadoria (fonte na tabela).
 
 **Como funciona.** A partir do dia seguinte à data prevista do leilão, um robô verifica, duas vezes por dia, as atas da
 Comissão de Outorga / Comissão de Processo Competitivo na página do projeto na ANTT e as notícias de leilões da B3. Com

@@ -115,6 +115,15 @@ def ids_leiloados() -> set:
     return set(res.loc[res.situacao_leilao.str.startswith("realizado"), "id_pipeline"])
 
 
+def agencia_do_orgao(orgao: str) -> str:
+    o = _sa(orgao)
+    for k, v in (("antt", "ANTT"), ("artesp", "ARTESP"), ("spi", "ARTESP"), ("artemig", "Artemig"), ("minas", "Artemig"),
+                 ("agems", "AGEMS"), ("agergs", "AGERGS")):
+        if o.startswith(k) or f"({k}" in o:
+            return v
+    return str(orgao).split(" ")[0] or "?"
+
+
 def _sa(s) -> str:
     return unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
 
@@ -180,6 +189,10 @@ def aplicar_no_cadastro(cad: pd.DataFrame, regiao_por_uf: dict) -> tuple[pd.Data
                 f"Inclusão automática pelo resultado do leilão de {quando}: vencedor {r['vencedor']}"
                 + (f" ({oferta})" if oferta else "") + f", grupo {grp} (cálculo próprio). Aguardando homologação e "
                 "assinatura do contrato")
+        recente = pd.notna(dt) and dt >= pd.Timestamp.today() - pd.DateOffset(months=12)
+        if not recente:   # leilão antigo: a SPE já deveria estar no cadastro; o aviso não fala em homologação
+            base = (f"Leilão de {quando}: vencedor {r['vencedor']}" + (f" ({oferta})" if oferta else "")
+                    + f", grupo {grp} (cálculo próprio). Inclusão automática: a SPE ainda não está no cadastro do app")
         if r.get("tipo") == "otimizacao":
             idc = str(r.get("id_concessao", "") or "")
             if idc in set(cad.id):
@@ -196,8 +209,10 @@ def aplicar_no_cadastro(cad: pd.DataFrame, regiao_por_uf: dict) -> tuple[pd.Data
         ufs = str(r.get("ufs", "") or "")
         uf1 = ufs.split("/")[0] if ufs else ""
         aviso = base + "; sem dados operacionais e financeiros até a SPE ser cadastrada."
+        if not recente:
+            aviso = base + " (sem dados operacionais e financeiros até ser cadastrada)."
         novas.append({"id": i, "nome": str(r.get("lote", "")).upper(), "ente": "Federal" if str(r.get("orgao", "")).startswith("ANTT") else "Estadual",
-                      "agencia": "ANTT" if str(r.get("orgao", "")).startswith("ANTT") else "ARTESP",
+                      "agencia": agencia_do_orgao(r.get("orgao", "")),
                       "uf_principal": uf1, "ufs": ufs, "km_cadastro": str(r.get("extensao_km", "") or ""),
                       "rodovias": str(r.get("rodovias", "") or ""), "modalidade": "Concessão comum", "grupo": grp,
                       "grupo_fonte": FLAG_LEILAO, "lote_obs": f"Leilão {quando} ({r['id_pipeline']})",
@@ -257,7 +272,8 @@ def _pills(st, col, rotulo, opcoes, key):
 
 def render(st, baixar_botao, grupos=()) -> None:
     res, prop = carregar()
-    st.caption("Resultado dos leilões dos lotes do pipeline (e de leilões recentes usados como histórico). Fontes: atas "
+    st.caption("Resultado dos leilões dos lotes do pipeline e, como histórico, dos leilões rodoviários desde 2022 (federais e "
+               "estaduais de SP, MG, MS e RS). Fontes: atas "
                "da Comissão de Outorga / Comissão de Processo Competitivo nas páginas dos projetos na ANTT (proposta "
                "escrita de cada proponente, viva-voz, vencedor e aporte) e notícias de leilões da B3; para SP "
                "(SPI-SP/ARTESP), notícia da B3 ou curadoria. A verificação começa no dia seguinte à data prevista do "
@@ -270,7 +286,7 @@ def render(st, baixar_botao, grupos=()) -> None:
                 "seguinte ao leilão.")
         return
     res = res.copy()
-    res["agencia"] = res.orgao.map(lambda o: "ANTT" if str(o).startswith("ANTT") else "ARTESP")
+    res["agencia"] = res.orgao.map(agencia_do_orgao)
     res["tipo_rot"] = res.tipo.map({"nova": "Nova concessão", "otimizacao": "Otimização contratual"}).fillna(res.tipo)
     res["origem_rot"] = res.origem.map({"pipeline": "Pipeline", "histórico": "Histórico (fora do pipeline)"}).fillna("Pipeline")
     c1, c2, c3 = st.columns(3)
@@ -279,11 +295,11 @@ def render(st, baixar_botao, grupos=()) -> None:
     og = _pills(st, c3, "Origem", sorted(res.origem_rot.unique(), reverse=True), "rl_og")
     f = res[res.agencia.isin(ag) & res.tipo_rot.isin(tp) & res.origem_rot.isin(og)].sort_values("data", ascending=False)
     real = f[f.situacao_leilao.str.startswith("realizado")]
-    desc = real[real.unidade.astype(str).str.startswith("% de desconto")]
+    desc = real[real.unidade.astype(str).eq("% de desconto")]   # só desconto na tarifa (PPP fica fora)
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Leilões realizados", f"{len(real)}")
     m2.metric("Desconto vencedor médio", fmt_oferta(desc.oferta_vencedora_n.mean(), "%") if desc.oferta_vencedora_n.notna().any() else "—",
-              help="Média simples do desconto vencedor sobre a tarifa básica de pedágio (leilões por desconto) — cálculo próprio.")
+              help="Média simples do desconto vencedor sobre a tarifa básica de pedágio (leilões por desconto na tarifa; PPPs com desconto sobre contraprestação/aporte ficam fora) — cálculo próprio.")
     m3.metric("Proponentes por leilão", f"{real.n_prop_n.mean():.1f}".replace(".", ",") if real.n_prop_n.notna().any() else "—",
               help="Média simples do número de propostas escritas — cálculo próprio.")
     dif = (desc.oferta_vencedora_n - desc.oferta_segundo_n).dropna()
