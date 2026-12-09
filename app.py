@@ -1804,6 +1804,7 @@ with aba_op:
         rot_ag = f"Agência reguladora ({t_ag.fonte.iloc[0]})" if not t_ag.empty else "Agência reguladora"
         fonte_tr = st.radio(
             "Fonte do tráfego", [rot_ag, trafego_divulgado.rotulo_fonte(op)], horizontal=True, key=f"op_fonte_traf_{op}",
+            index=1 if t_ag.empty else 0,
             help="A concessionária divulga ao mercado (RI) o tráfego mensal em veículos equivalentes, só o total da SPE "
                  "(sem praças e sem veículos físicos). A agência publica por praça. As duas séries podem diferir — "
                  "ver 'Concessionária × agência reguladora' abaixo. Vale para os gráficos desta seção; as métricas "
