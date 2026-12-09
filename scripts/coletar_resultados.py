@@ -389,6 +389,18 @@ def ler_b3(url: str) -> dict:
     txt = limpar(re.sub(r"&nbsp;|&#160;", " ", txt))
     out = {"vencedor": "", "oferta_final": None, "unidade": "", "aporte": None}
     m = re.search(r"\s+foi\s+(?:o|a)\s+vencedor[a]?\s+(?:do\s+(?:leil[ãa]o|certame)\s+)?ao\s+apresentar\s+(.{0,200})", txt)
+    if not m:
+        m2 = (re.search(r"(?:O\s+)?leil[ãa]o\s+foi\s+(?:vencido|arrematado)\s+pel[oa]s?\s+(.{3,160}?)(?:,\s+(?:que|representad\w*)|\s+que\s)(.{0,220})", txt)
+              or re.search(r"(?:^|\.\s+)(?:A\s+|O\s+)?([A-ZÀ-Ú0-9][^.]{2,120}?)\s+venceu\s+(?:hoje,?\s+)?(?:na\s+B3,?\s+)?o\s+leil[ãa]o(.{0,220})", txt))
+        if m2:
+            out["vencedor"] = _nome(m2.group(1).split(", ")[0])
+            cauda = m2.group(2)
+            mp = (re.search(r"(desconto|[áa]gio)\s+de\s+(" + NUM + r")\s*%", cauda, re.I)
+                  or re.search(r"(" + NUM + r")\s*%\s+de\s+(desconto|[áa]gio)", cauda, re.I))
+            if mp:
+                pal, val = (mp.group(1), mp.group(2)) if not mp.group(1)[0].isdigit() else (mp.group(2), mp.group(1))
+                out["oferta_final"] = num_br(val)
+                out["unidade"] = "% de desconto" if pal.lower() == "desconto" else "% de ágio"
     if m:
         antes = re.split(r"(?:\.\s+|[–—]\s+|[”\"]\s*)(?=[A-ZÀ-Ú])", txt[max(0, m.start() - 220):m.start()])[-1]
         antes = re.sub(r"^(?:O|A)\s+(?=[A-ZÀ-Ú0-9])", "", antes.strip())
@@ -481,7 +493,9 @@ def processar(lote: dict, hoje: date, noticias: list[dict], anterior: dict, log:
                 ata, fonte_ata = a, u
         if ata is not None:
             ata["inabilitado"] = julg_inab or ata["inabilitado"]
-    noticia = casar_b3(lote, d, noticias) if noticias else None
+    url_b3 = lote.get("url_b3", "") or (url if "b3.com.br" in url else "")
+    noticia = ({"url": url_b3, "titulo": "nota da B3 do cadastro do lote"} if url_b3
+               else (casar_b3(lote, d, noticias) if noticias else None))
     b3 = {}
     if noticia:
         try:
