@@ -4,6 +4,7 @@ name: resultados-leiloes
 # (geo/leiloes_historico.csv), se o leilão ocorreu: atas da ANTT (propostas de cada proponente, viva-voz, vencedor,
 # aporte) e notícias da B3. Grava geo/resultados_leiloes.csv, geo/resultados_propostas.csv e geo/resultados_log.json.
 # Lote com leilão realizado sai do pipeline no app e passa para a aba "Resultados dos leilões".
+# push (mudança no código ou nos cadastros) reverifica todos os lotes
 on:
   workflow_dispatch:
     inputs:
@@ -40,7 +41,7 @@ jobs:
       - name: Dependências
         run: pip install -q "pandas>=2.2" "pypdf>=4.2"
       - name: Coletar resultados
-        run: python scripts/coletar_resultados.py ${{ github.event.inputs.forcar == 'true' && '--forcar' || '' }}
+        run: python scripts/coletar_resultados.py ${{ (github.event_name == 'push' || github.event.inputs.forcar == 'true') && '--forcar' || '' }}
       - name: Commitar se mudou
         run: |
           git config user.name "resultados-bot"
