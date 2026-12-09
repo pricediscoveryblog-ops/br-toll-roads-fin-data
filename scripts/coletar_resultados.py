@@ -187,7 +187,8 @@ def limpar(t: str) -> str:
     t = t.replace("\u2013", "–").replace("\u2014", "–").replace("\u00a0", " ")
     t = re.sub(r"-\s*\n\s*", "", t)  # hifenização no fim de linha
     # ligadura "ti" que o PDF exporta como dígito ou "<" (par8cipar, Compe00vo, <tularidade)
-    t = re.sub(r"(?<=[a-zà-ú])[0-9]{1,2}(?=[a-zà-ú])", lambda m: "ti" * len(m.group(0)), t)
+    t = re.sub(r"(?<=[a-zà-ú])[0-9<:;!#$%&*+=?@^_|~]{1,2}(?=[a-zà-ú])", lambda m: "ti" * len(m.group(0)), t)
+    t = re.sub(r"(?<=[a-z])B(?=v[a-z])", "ti", t)                  # "MoBva" -> "Motiva"
     t = re.sub(r"(?<=\s)[<0-9](?=[a-zà-ú]{3,})", "ti", t)
     return re.sub(r"\s+", " ", t).strip()
 
@@ -248,7 +249,7 @@ def ler_propostas(t: str) -> tuple[list[dict], str]:
 
 
 def ler_vencedor(t: str) -> tuple[str, int]:
-    rx = re.compile(r"declar(?:ou|ada|ado|a)\s+(?:como\s+)?vencedor[a]?\s+(?:do\s+(?:certame|leil[ãa]o|processo[^,]{0,40})\s+)?"
+    rx = re.compile(r"declar(?:ou|ada|ado|a)\s+(?:como\s+)?vencedor[a]?\s+(?:do\s+(?:certame|leil[ãa]o|processo[^,]{0,40}),?\s+)?"
                     r"(?:a\s+|o\s+)?(?:proponente\s+)?(.{3,140}?)(?=,|\.\s|;|\s+representad|\s+considerando|\s+em\s+virtude"
                     r"|\s+ao\s+apresentar|\s+com\s+(?:o|a|um|uma)\s|\s+por\s+ter|\s+pelo\s|\s+tendo\s|$)", re.I)
     m = rx.search(t)
