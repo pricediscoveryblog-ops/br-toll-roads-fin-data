@@ -92,7 +92,8 @@ tempo restante da concessão frente às demais do grupo.
   (neutraliza praça nova, desativada ou renomeada); comparação com o **PIB real**; **decomposição por praça**;
   comparação com medianas (grupo, região, UF, agência) e com uma **cesta de SPEs** escolhida; barra **Prazo analisado**.
 - **Financeiro (CVM)**: periodicidade anual ou LTM; painel de comparação (medianas e cesta) válido para todos os
-  gráficos: receita e EBITDA ajustados, margens, tarifa média e EBITDA por veículo equivalente/km, crescimento contra
+  gráficos: receita e EBITDA ajustados, margens, receita e EBITDA por unidade (escolha **por veículo equivalente** ou
+  **por km de rodovia**), crescimento contra
   PIB nominal, IPCA e dólar (a/a ou base 100), conversão do EBITDA em FCO, prazos médios e ciclo financeiro, dívida de
   curto × longo prazo, debêntures (saldo por vencimento, taxas e spreads), capex e capex de manutenção (total, por
   veículo equivalente e por km), ICSD e DL/EBITDA, **tráfego de equilíbrio** para ICSD 1,0x, 1,2x e 1,3x.
@@ -107,6 +108,7 @@ tempo restante da concessão frente às demais do grupo.
 **Análises possíveis.**
 - Qualidade do crescimento: tráfego orgânico (mesmas praças) × efeito de praça nova; elasticidade ao PIB.
 - Poder de preço: tarifa média por veículo equivalente contra IPCA (reajuste contratual efetivo).
+- Produtividade do ativo: receita e EBITDA por km de rodovia, comparáveis entre SPEs de extensões diferentes.
 - Qualidade do EBITDA: conversão em caixa (FCO) e peso do capital de giro, IR e provisão de manutenção.
 - Capacidade de pagamento: ICSD nas duas fórmulas, com e sem provisão de manutenção, e **quanto o tráfego pode cair**
   até o ICSD chegar a 1,0x/1,2x/1,3x — a margem de segurança do credor.
@@ -225,7 +227,7 @@ METODOLOGIA_FORMULAS = r"""
 | Ciclo financeiro (dias) | PMR − PMP |
 | Tarifa média por veíc. eq. | Receita líquida ajustada ÷ veículos equivalentes do mesmo período |
 | Capex (ou capex de manutenção) por veíc. eq. | Capex ÷ veículos equivalentes |
-| Capex / EBITDA aj. por km | Valor ÷ extensão concedida (km do cadastro) |
+| Receita líquida aj. / EBITDA aj. / capex por km | Valor do período ÷ extensão concedida (km do cadastro), em R\$ mm por km |
 | Veíc. eq. LTM | Soma dos 12 meses até o mês de referência (só com os 12 meses publicados) |
 | Crescimento LTM | LTM ÷ LTM dos 12 meses anteriores − 1 |
 | Crescimento LTM (mesmas praças) | Mesma conta só com praças com os 12 meses completos nas duas janelas |
