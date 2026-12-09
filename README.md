@@ -67,3 +67,14 @@ aporte; inabilitação na ata de julgamento) e as notícias de leilões da B3. G
 tabela e aba Pipeline — financeiro) e aparece na aba "Resultados dos leilões". Correções manuais:
 `geo/resultados_curadoria.csv` (campos não vazios substituem o automático) e `geo/resultados_propostas_curadoria.csv`
 (substitui todas as propostas do lote).
+
+## Tráfego divulgado pelas concessionárias (workflow `trafego-divulgado`)
+
+`scripts/coletar_trafego_concessionarias.py` (semanal e manual) lê no RI da Motiva a página "Dados e Movimentação nas
+Concessões" e as planilhas "Movimentação Mensal" (veículos equivalentes por concessão, passeio e comercial; desde
+07/2022) e, no RI da Ecorodovias, os PDFs "Comunicado ao Mercado – Desempenho Operacional" (veículos equivalentes
+pagantes por concessão; lista pela API do file manager MZIQ; texto via pdfplumber ou OCR com tesseract, conferido com
+a variação impressa e o "Total Comparável") e grava `trafego_divulgado/trafego_concessionarias.csv` (uma linha por SPE x mês, ligada ao cadastro por
+`id_concessao`). Na aba "Operacional por SPE" (`trafego_divulgado.py`): seletor da fonte do tráfego (agência ou
+concessionária) e a seção "Concessionária × agência reguladora" (conciliação, decomposição da série da agência,
+diferenças metodológicas). Outros grupos entram acrescentando um coletor no mesmo script e no mesmo formato.
