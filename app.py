@@ -117,6 +117,12 @@ import pipeline_fin
 import mef_spe
 import manual_aba
 import resultados_aba
+import importlib
+
+# o Streamlit Cloud recarrega o app.py a cada commit, mas mantém em memória os módulos importados: sem o reload, um
+# commit que muda app.py e um módulo ao mesmo tempo roda o app.py novo com o módulo antigo (AttributeError)
+for _mod in (macro_aba, pipeline_fin, mef_spe, manual_aba, resultados_aba):
+    importlib.reload(_mod)
 
 st.set_page_config(page_title="BR Toll Roads Fin Data", page_icon="🛣️", layout="wide")
 RAW = "https://raw.githubusercontent.com/pricediscoveryblog-ops/"
