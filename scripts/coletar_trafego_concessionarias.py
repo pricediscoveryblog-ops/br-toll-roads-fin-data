@@ -200,17 +200,19 @@ def links_ecorodovias() -> list[dict]:
     return [d for d in docs if d["url"]]
 
 
-def _texto_pdf(conteudo: bytes) -> tuple[str, str]:
-    """Texto do PDF (pdfplumber); se não houver texto, OCR (pdftoppm + tesseract)."""
+def _texto_pdf(conteudo: bytes, forcar_ocr: bool = False) -> tuple[str, str]:
+    """Texto do PDF (pdfplumber); sem texto útil (PDF só imagem ou letras espaçadas), OCR (pdftoppm + tesseract), com as
+    faixas verdes invertidas antes (o cabeçalho e o consolidado vêm em branco sobre verde)."""
     txt = ""
-    try:
-        import pdfplumber
-        with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
-            txt = "\n".join((p.extract_text() or "") for p in pdf.pages)
-    except Exception as e:  # noqa: BLE001
-        print(f"  pdfplumber falhou: {e}")
-    if re.search(r"Ecovias|Eco\d{3}|Ecopistas", txt or "", flags=re.I):
-        return txt, "texto"
+    if not forcar_ocr:
+        try:
+            import pdfplumber
+            with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
+                txt = "\n".join((p.extract_text() or "") for p in pdf.pages)
+        except Exception as e:  # noqa: BLE001
+            print(f"  pdfplumber falhou: {e}")
+        if re.search(r"Ecovias|Eco\d{3}|Ecopistas", txt or "", flags=re.I):
+            return txt, "texto"
     if not (shutil.which("pdftoppm") and shutil.which("tesseract")):
         return txt, "sem_texto"
     with tempfile.TemporaryDirectory() as tmp:
@@ -219,7 +221,19 @@ def _texto_pdf(conteudo: bytes) -> tuple[str, str]:
         subprocess.run(["pdftoppm", "-r", "300", "-png", str(pdf), str(Path(tmp) / "p")], check=True, capture_output=True)
         partes = []
         for png in sorted(Path(tmp).glob("p*.png")):
-            partes.append(subprocess.run(["tesseract", str(png), "-", "--psm", "6"], capture_output=True,
+            im = png
+            try:                           # faixas verdes (texto branco) invertidas para o tesseract ler
+                import numpy as np
+                from PIL import Image
+                a_ = np.asarray(Image.open(png).convert("RGB")).astype(int)
+                verde = (a_[..., 1] > a_[..., 0] + 40) & (a_[..., 1] > a_[..., 2] + 10)
+                lin = verde.mean(axis=1) > 0.3
+                a_[lin] = 255 - a_[lin]
+                im = png.with_name(png.stem + "_fix.png")
+                Image.fromarray(a_.astype("uint8")).convert("L").save(im)
+            except Exception as e:  # noqa: BLE001
+                print(f"  sem pré-processamento: {e}")
+            partes.append(subprocess.run(["tesseract", str(im), "-", "--psm", "6"], capture_output=True,
                                          text=True).stdout)
     return "\n".join(partes), "ocr"
 
@@ -255,7 +269,7 @@ def ler_comunicado_ecorodovias(txt: str, url: str, modo: str, data_pub: str = ""
         ano1 = pub.year if mes < pub.month else pub.year - 1
         ano0 = ano1 - 1
         avisos.append(f"mês pela nota de rodapé: {mes:02d}/{ano1}")
-    cand, vistos, total = [], set(), None
+    cand, vistos, total, total_cons, desconhecidos = [], set(), None, None, []
     for lin in txt.splitlines():
         toks = lin.replace("—", "-").replace("–", "-").split()
         if not toks:
@@ -269,7 +283,12 @@ def ler_comunicado_ecorodovias(txt: str, url: str, modo: str, data_pub: str = ""
         if _norm(nome).startswith("totalcompar") and total is None and v1:
             total = v1
             continue
+        if "consolidado" in _norm(nome) and total_cons is None and v1:
+            total_cons = v1
+            continue
         id_ = ECO_IDS.get(_norm(nome))
+        if not id_ and v1 and len(_norm(nome)) > 3 and not re.search(r"total|consolid|considera", _norm(nome)):
+            desconhecidos.append(nome)
         if not id_ or id_ in vistos or (v1 is None and v0 is None):
             continue                       # nome desconhecido, repetido ou bloco "não comparável" (só acumulado)
         ok = None                          # confere com a variação impressa (só quando ela foi lida inteira, com vírgula)
@@ -280,13 +299,16 @@ def ler_comunicado_ecorodovias(txt: str, url: str, modo: str, data_pub: str = ""
             continue
         vistos.add(id_)
         cand.append((nome, id_, v1, v0, ok))
-    # linhas sem variação legível: aceitas só se a soma do mês bater com o "Total Comparável" impresso
+    # linhas sem variação legível: aceitas só se a soma do mês bater com o "Total Comparável" ou com o consolidado
     if any(c[4] is None for c in cand):
         soma = sum(c[2] or 0 for c in cand)
-        if not (total and abs(soma / total - 1) < 0.0005):
+        if not any(t_ and abs(soma / t_ - 1) < 0.0005 for t_ in (total, total_cons)):
             fora = [c[0] for c in cand if c[4] is None]
-            avisos.append(f"soma {soma:.0f} x total comparável {total}: sem conferência para {', '.join(fora)} — fora")
+            avisos.append(f"soma {soma:.0f} x total comparável {total} / consolidado {total_cons}: sem conferência "
+                          f"para {', '.join(fora)} — fora")
             cand = [c for c in cand if c[4] is not None]
+    if desconhecidos:
+        avisos.append("nomes não mapeados: " + ", ".join(dict.fromkeys(desconhecidos)))
     linhas = []
     for nome, id_, v1, v0, _ in cand:
         for ano, v, col in ((ano1, v1, "ano_corrente"), (ano0, v0, "ano_anterior")):
@@ -307,6 +329,9 @@ def coletar_ecorodovias() -> pd.DataFrame:
                 continue
             txt, modo = _texto_pdf(r.content)
             d, avisos = ler_comunicado_ecorodovias(txt, doc["url"], modo, doc["data"])
+            if modo == "texto" and d.empty:          # texto extraído com letras espaçadas: tenta o OCR
+                txt, modo = _texto_pdf(r.content, forcar_ocr=True)
+                d, avisos = ler_comunicado_ecorodovias(txt, doc["url"], modo, doc["data"])
             print(f"Ecorodovias {doc['data']}: {len(d)} linhas ({modo})" + (f"; {'; '.join(avisos)}" if avisos else ""))
             if len(d):
                 d["publicado"] = doc["data"]
