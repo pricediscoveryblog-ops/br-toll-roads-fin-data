@@ -64,8 +64,13 @@ def overpass(pedidos: list[tuple[list[str], tuple]], log: list) -> list[dict]:
     """Uma única consulta ao Overpass com todas as (refs, caixa) — os servidores públicos limitam a frequência."""
     partes = []
     for refs, (s, w, n, e) in pedidos:
-        rx = "|".join(refs)  # só letras, dígitos e hífen (sem escapes: a string do Overpass não aceita "\-")
-        partes.append(f'way["highway"]["ref"~"(^|[; ])({rx})([; ]|$)"]({s},{w},{n},{e});')
+        nomes = [r[5:] for r in refs if r.startswith("nome:")]   # "nome:Rodoanel" = via pelo nome (sem ref no OSM)
+        refs = [r for r in refs if not r.startswith("nome:")]
+        if refs:
+            rx = "|".join(refs)  # só letras, dígitos e hífen (sem escapes: a string do Overpass não aceita "\-")
+            partes.append(f'way["highway"]["ref"~"(^|[; ])({rx})([; ]|$)"]({s},{w},{n},{e});')
+        for nm in nomes:
+            partes.append(f'way["highway"]["name"~"{nm}",i]({s},{w},{n},{e});')
     q = "[out:json][timeout:240];(" + "".join(partes) + ");out geom;"
     for tentativa in range(2):
         for url in OVERPASS:
@@ -87,8 +92,13 @@ def linhas_osm(elems: list[dict], ref: str, caixa: tuple, recorte=None) -> list[
     s, w, n, e = caixa
     out = []
     for el in elems:
-        refs = [r.strip().upper() for r in str(el.get("tags", {}).get("ref", "")).split(";")]
-        if ref.upper() not in refs or len(el.get("geometry", [])) < 2:
+        tags = el.get("tags", {})
+        refs = [r.strip().upper() for r in str(tags.get("ref", "")).split(";")]
+        if ref.startswith("nome:"):
+            ok = ref[5:].lower() in str(tags.get("name", "")).lower()
+        else:
+            ok = ref.upper() in refs
+        if not ok or len(el.get("geometry", [])) < 2:
             continue
         ln = LineString([(p["lon"], p["lat"]) for p in el["geometry"]])
         g = ln.intersection(shape({"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}))
@@ -187,7 +197,7 @@ def main() -> None:
                 if not linhas:
                     log.append(f"sem geometria OSM: {r.id_pipeline} {ref}")
                     continue
-                f = feature(r.id_pipeline, ref, r.uf, None, None, linhas,
+                f = feature(r.id_pipeline, ref.replace("nome:", ""), r.uf, None, None, linhas,
                             f"OpenStreetMap (© colaboradores do OSM, ODbL); critério: {r.criterio}")
                 f["properties"]["preliminar"] = True
                 feats.append(f)
