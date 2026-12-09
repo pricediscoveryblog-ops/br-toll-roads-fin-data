@@ -9,13 +9,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import re
+import unicodedata
+
 import pandas as pd
 import plotly.graph_objects as go
 
 GEO = Path(__file__).resolve().parent / "geo"
 ARQS = ["resultados_leiloes.csv", "resultados_propostas.csv", "resultados_curadoria.csv",
         "resultados_propostas_curadoria.csv", "pipeline_leiloes.csv", "leiloes_historico.csv"]
-CAMPOS_LOTE = ["orgao", "tipo", "lote", "rodovias", "ufs", "extensao_km", "data_leilao"]
+CAMPOS_LOTE = ["orgao", "tipo", "lote", "rodovias", "ufs", "extensao_km", "data_leilao", "id_concessao"]
+FLAG_LEILAO = "leilão — aguardando homologação"
+# apelidos de grupos (nome do proponente -> grupo do cadastro); o resto casa pelo nome do grupo dentro do nome do vencedor
+APELIDOS = [("ccr", "Motiva"), ("motiva", "Motiva"), ("reune", "Pátria"), ("way concess", "Grupo Way"),
+            ("ecorodovias", "Ecorodovias"), ("ecovias", "Ecorodovias"), ("vinci", "Vinci Highways"),
+            ("azevedo", "Azevedo & Travassos")]
 
 
 def versao() -> tuple:
@@ -67,6 +75,15 @@ def carregar() -> tuple[pd.DataFrame, pd.DataFrame]:
                 res.loc[m, col] = v
             res.loc[m, "curadoria"] = "sim"
     res = res.fillna("")
+    # dados do cadastro do lote que o coletor não grava (ex.: contrato vigente de uma otimização)
+    if "id_pipeline" in lotes and len(res):
+        lk = lotes.set_index("id_pipeline")
+        for c in ("id_concessao", "tipo", "orgao"):
+            if c in lk:
+                if c not in res:
+                    res[c] = ""
+                vaz = res[c].eq("")
+                res.loc[vaz, c] = res.loc[vaz, "id_pipeline"].map(lk[c]).fillna("")
     if not pcur.empty and "id_pipeline" in pcur:
         prop = pd.concat([prop[~prop.id_pipeline.isin(set(pcur.id_pipeline))] if not prop.empty else prop, pcur],
                          ignore_index=True)
@@ -91,6 +108,128 @@ def ids_leiloados() -> set:
     return set(res.loc[res.situacao_leilao.str.startswith("realizado"), "id_pipeline"])
 
 
+def _sa(s) -> str:
+    return unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
+
+
+def grupo_do_vencedor(vencedor: str, grupos) -> str:
+    """Grupo controlador do vencedor (cálculo próprio): apelidos conhecidos, depois o nome de um grupo do cadastro
+    contido no nome do vencedor; sem correspondência, o próprio vencedor vira o grupo."""
+    v = _sa(vencedor)
+    gs = [g for g in grupos if g and not str(g).startswith("(")]
+    for ap, g in APELIDOS:
+        if ap in v:
+            return next((x for x in gs if _sa(x) == _sa(g)), g)
+    tok_v = set(re.findall(r"[a-z0-9]+", v))
+    for g in gs:
+        tok = [t for t in re.findall(r"[a-z0-9]+", _sa(g)) if len(t) >= 2 and t not in {
+            "grupo", "consorcio", "infra", "do", "da", "de", "dos", "das", "rota", "rodovia", "rodovias", "via", "nova",
+            "concessoes", "participacoes", "brasil", "highways"}]
+        if tok and tok[0] in tok_v:
+            return g
+    return re.sub(r"\s+(S\.?\s?A\.?|Ltda\.?)$", "", str(vencedor).strip(), flags=re.I) or "(não identificado)"
+
+
+def _registrado(cad: pd.DataFrame, r) -> str:
+    """Id do cadastro que já representa o lote leiloado (link explícito ou nome do lote/id citado no cadastro)."""
+    idc = str(r.get("id_concessao", "") or "")
+    if idc and idc in set(cad.id):
+        return idc
+    alvo = [_sa(r.get("id_pipeline", ""))]
+    lote = re.sub(r"\(.*?\)", "", _sa(r.get("lote", ""))).strip()
+    if len(lote) >= 6:
+        alvo.append(lote)
+    for c in cad.itertuples():
+        txt = _sa(" ".join(str(getattr(c, k, "")) for k in ("nome", "lote_obs", "nomes_fonte", "obs")))
+        if any(a and a in txt for a in alvo):
+            return c.id
+    return ""
+
+
+def aplicar_no_cadastro(cad: pd.DataFrame, regiao_por_uf: dict) -> tuple[pd.DataFrame, dict, dict]:
+    """Leilão realizado entra no cadastro do app até a SPE ser cadastrada de fato:
+    - nova concessão: SPE provisória (id L-...) no grupo do vencedor, com aviso de homologação pendente;
+    - otimização: o contrato vigente (id_concessao do lote) passa para o grupo do vencedor, com o mesmo aviso, enquanto
+      o cadastro ainda mostrar o grupo anterior.
+    Devolve (cadastro, avisos por id, id_pipeline -> id da SPE provisória)."""
+    try:
+        res, _ = carregar()
+    except Exception:  # noqa: BLE001
+        return cad, {}, {}
+    if res.empty or cad.empty:
+        return cad, {}, {}
+    cad = cad.copy()
+    grupos = sorted(set(cad.grupo))
+    avisos, mapa, novas = {}, {}, []
+    real = res[res.situacao_leilao.eq("realizado") & res.vencedor.ne("")]
+    for r in real.to_dict("records"):
+        grp = r.get("grupo") or grupo_do_vencedor(r["vencedor"], grupos)
+        dt = pd.to_datetime(r.get("data_leilao"), errors="coerce")
+        quando = f"{dt:%d/%m/%Y}" if pd.notna(dt) else "data não informada"
+        oferta = fmt_oferta(pd.to_numeric(r.get("oferta_vencedora"), errors="coerce"), r.get("unidade", ""))
+        base = (f"Inclusão automática pelo resultado do leilão de {quando}: vencedor {r['vencedor']}"
+                + (f" ({oferta})" if oferta else "") + f", grupo {grp} (cálculo próprio). Aguardando homologação da "
+                "ANTT e assinatura do contrato" if str(r.get("orgao", "")).startswith("ANTT") else
+                f"Inclusão automática pelo resultado do leilão de {quando}: vencedor {r['vencedor']}"
+                + (f" ({oferta})" if oferta else "") + f", grupo {grp} (cálculo próprio). Aguardando homologação e "
+                "assinatura do contrato")
+        if r.get("tipo") == "otimizacao":
+            idc = str(r.get("id_concessao", "") or "")
+            if idc in set(cad.id):
+                m = cad.id == idc
+                anterior = cad.loc[m, "grupo"].iloc[0]
+                if _sa(anterior) != _sa(grp):
+                    cad.loc[m, "grupo"] = grp
+                    cad.loc[m, "grupo_fonte"] = FLAG_LEILAO
+                    avisos[idc] = base + f" da transferência; o cadastro ainda indica o grupo {anterior}."
+            continue
+        if _registrado(cad, r):
+            continue
+        i = "L-" + re.sub(r"^[A-Z]-", "", r["id_pipeline"])
+        ufs = str(r.get("ufs", "") or "")
+        uf1 = ufs.split("/")[0] if ufs else ""
+        aviso = base + "; sem dados operacionais e financeiros até a SPE ser cadastrada."
+        novas.append({"id": i, "nome": str(r.get("lote", "")).upper(), "ente": "Federal" if str(r.get("orgao", "")).startswith("ANTT") else "Estadual",
+                      "agencia": "ANTT" if str(r.get("orgao", "")).startswith("ANTT") else "ARTESP",
+                      "uf_principal": uf1, "ufs": ufs, "km_cadastro": str(r.get("extensao_km", "") or ""),
+                      "rodovias": str(r.get("rodovias", "") or ""), "modalidade": "Concessão comum", "grupo": grp,
+                      "grupo_fonte": FLAG_LEILAO, "lote_obs": f"Leilão {quando} ({r['id_pipeline']})",
+                      "nomes_fonte": "", "obs": "", "cnpj": "", "lat": "", "lon": "",
+                      "regiao": regiao_por_uf.get(uf1, "")})
+        avisos[i] = aviso
+        mapa[r["id_pipeline"]] = i
+    if novas:
+        cad = pd.concat([cad, pd.DataFrame(novas).reindex(columns=cad.columns, fill_value="")], ignore_index=True)
+    return cad, avisos, mapa
+
+
+def tracado_leilao(pipe_tr: pd.DataFrame, mapa: dict) -> pd.DataFrame:
+    """Traçado do lote no pipeline (geo/pipeline.geojson) reaproveitado para a SPE provisória."""
+    if pipe_tr is None or pipe_tr.empty or not mapa:
+        return pd.DataFrame()
+    t = pipe_tr[pipe_tr.id_pipeline.isin(mapa)].copy()
+    if t.empty:
+        return t
+    t["id_concessao"] = t.id_pipeline.map(mapa)
+    t["trecho"] = t.trecho + " — traçado do lote no pipeline (preliminar)"
+    t["fonte"] = "pipeline de leilões"
+    return t.drop(columns=["id_pipeline"])
+
+
+def proponentes_txt(prop: pd.DataFrame, i: str, unidade: str) -> str:
+    """'EPR 22,53% (vencedor) · Motiva 12,10% · Arteris 0,01%' — oferta final de cada um (viva-voz quando houve)."""
+    if prop.empty:
+        return ""
+    p = prop[prop.id_pipeline == i]
+    if p.empty:
+        return ""
+    fin = {}
+    for r in p.sort_values("etapa").itertuples():   # "proposta escrita" < "viva-voz ..." -> viva-voz sobrescreve
+        fin[r.proponente] = (r.oferta_n, r.vencedor == "sim" or fin.get(r.proponente, (0, False))[1])
+    itens = sorted(fin.items(), key=lambda kv: -(kv[1][0] if pd.notna(kv[1][0]) else -1e18))
+    return " · ".join(f"{n} {fmt_oferta(v, unidade)}" + (" (vencedor)" if w else "") for n, (v, w) in itens)
+
+
 def fmt_oferta(v, unidade: str) -> str:
     if pd.isna(v):
         return ""
@@ -109,7 +248,7 @@ def _pills(st, col, rotulo, opcoes, key):
     return list(v or [])
 
 
-def render(st, baixar_botao) -> None:
+def render(st, baixar_botao, grupos=()) -> None:
     res, prop = carregar()
     st.caption("Resultado dos leilões dos lotes do pipeline (e de leilões recentes usados como histórico). Fontes: atas "
                "da Comissão de Outorga / Comissão de Processo Competitivo nas páginas dos projetos na ANTT (proposta "
@@ -154,11 +293,14 @@ def render(st, baixar_botao) -> None:
     tab = pd.DataFrame({
         "Data": f.data.dt.strftime("%d/%m/%Y"), "Agência": f.agencia, "Lote": f.lote, "Tipo": f.tipo_rot,
         "Rodovias": f.rodovias, "UF": f.ufs, "Situação": f.situacao_leilao, "Vencedor": f.vencedor,
+        "Grupo do vencedor": [(g or grupo_do_vencedor(v, grupos)) if v else "" for v, g in
+                              zip(f.vencedor, f.get("grupo", pd.Series([""] * len(f), index=f.index)))],
         "Critério": f.get("criterio", ""),
         "Oferta vencedora": [fmt_oferta(v, u) for v, u in zip(f.oferta_vencedora_n, f.unidade)],
         "Aporte (R$ mi)": f.aporte_rs_n / 1e6, "Proponentes": f.n_prop_n,
         "2º colocado": f.get("segundo_colocado", ""),
         "Oferta do 2º": [fmt_oferta(v, u) for v, u in zip(f.oferta_segundo_n, f.unidade)],
+        "Proponentes e ofertas": [proponentes_txt(prop, i, u) for i, u in zip(f.id_pipeline, f.unidade)],
         "Origem": f.origem_rot, "Curadoria": f.curadoria, "Verificado em": f.get("verificado_em", ""),
         "Observação": f.get("obs", ""), "Ata": f.get("fonte_ata", ""), "B3": f.get("fonte_b3", ""),
         "Fonte (curadoria)": f.get("fonte_curadoria", ""), "Projeto": f.get("url_projeto", "")})
@@ -174,7 +316,10 @@ def render(st, baixar_botao) -> None:
                "pipeline); aguardando ata = leilão recente sem ata nem notícia ainda; sem confirmação = mais de 10 dias "
                "sem ata nem notícia (provável adiamento/suspensão); possível adiamento = a página do projeto tem aviso "
                "de adiamento/suspensão. 'Curadoria = sim': campo corrigido ou preenchido à mão em "
-               "geo/resultados_curadoria.csv. 2º colocado e vantagem sobre ele: cálculo próprio a partir das ofertas.")
+               "geo/resultados_curadoria.csv (coluna 'grupo' corrige o grupo do vencedor). 'Proponentes e ofertas': oferta final de "
+               "cada proponente (viva-voz quando houve lance, senão a proposta escrita), em ordem. 2º colocado, "
+               "vantagem sobre ele e grupo do vencedor: cálculo próprio. Leilão realizado entra sozinho no mapa e no "
+               "Operacional por SPE, no grupo do vencedor, com aviso de homologação pendente, até a SPE ser cadastrada.")
 
     # ---- propostas de um leilão
     com_prop = [i for i in f.id_pipeline if not prop.empty and prop.id_pipeline.eq(i).any()]

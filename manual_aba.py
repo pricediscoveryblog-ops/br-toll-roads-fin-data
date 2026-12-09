@@ -88,11 +88,21 @@ histórico (marcados "Histórico (fora do pipeline)").
 **Como funciona.** A partir do dia seguinte à data prevista do leilão, um robô verifica, duas vezes por dia, as atas da
 Comissão de Outorga / Comissão de Processo Competitivo na página do projeto na ANTT e as notícias de leilões da B3. Com
 o leilão confirmado, o lote **sai do pipeline** (mapa, tabela do pipeline e aba Pipeline — financeiro) e fica só aqui.
-Leilão deserto, adiado ou ainda sem confirmação continua no pipeline. A SPE vencedora entra no mapa e no Operacional
-por SPE quando o contrato é assinado e ela é cadastrada.
+Leilão deserto, adiado ou ainda sem confirmação continua no pipeline. A SPE vencedora **entra sozinha** no mapa e no
+Operacional por SPE, já no grupo do vencedor e com o aviso "aguardando homologação da ANTT e assinatura do contrato":
+nova concessão vira uma SPE provisória (traçado do lote, sem dados operacionais/financeiros); otimização passa o
+contrato vigente para o grupo do vencedor. O aviso sai quando a SPE é cadastrada no coletor (cite o nome do lote ou o
+id do pipeline no cadastro, ou preencha `id_concessao`).
+
+**O cadastro do pipeline também é automático.** Todo dia o robô lê as páginas da ANTT (Novos projetos — Editais e
+Estudos em andamento; Reestruturação de contratos — Editais de Processo Competitivo e Consulta Pública): projeto novo
+entra no pipeline com a situação "Cadastro automático — validar", mudança de estudo para edital atualiza o status e a
+data do leilão é relida da página do projeto (adiamento atualiza a data). Projetos da SPI-SP (ARTESP) seguem por
+curadoria.
 
 **Como usar.**
 - Filtros (botões): agência, tipo (nova concessão/otimização) e origem (pipeline/histórico).
+- Coluna **Proponentes e ofertas**: todos os que deram lance, com a oferta final de cada um (viva-voz quando houve).
 - **Propostas por leilão**: escolha um leilão para ver a tabela e o gráfico das ofertas de cada proponente.
 - Avisos no topo listam leilões com data passada e resultado ainda não confirmado (aguardando ata, sem confirmação,
   possível adiamento).

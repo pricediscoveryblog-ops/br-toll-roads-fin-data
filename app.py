@@ -1098,6 +1098,9 @@ PCT = {"margem_ebitda_aj", "custo_implicito", "pct_divida_cp", "cresc_ltm", "cre
 
 # ================================================================== dados
 cad = ler_cadastro()
+# leilão realizado: SPE provisória no grupo do vencedor (nova concessão) ou contrato vigente no grupo do vencedor
+# (otimização), com aviso de homologação pendente, até o cadastro do coletor ser atualizado (resultados_aba)
+cad, AVISO_LEILAO, SPE_LEILAO = resultados_aba.aplicar_no_cadastro(cad, REGIAO_POR_UF)
 traf_total = trafego_mensal()
 if cad.empty or traf_total.empty:
     st.error("Não foi possível carregar os dados do coletor. Tente novamente em alguns minutos.")
@@ -1214,6 +1217,9 @@ with aba_mapa:
     # a chave do cache inclui data/tamanho do arquivo: cada atualização do workflow aparece sem esperar o TTL
     _st = ARQ_TRACADOS.stat() if ARQ_TRACADOS.exists() else None
     tr_of, versao_snv = tracados_oficiais((_st.st_mtime_ns, _st.st_size) if _st else ())
+    _tr_lei = resultados_aba.tracado_leilao(pipe_tr, SPE_LEILAO)   # SPE provisória de leilão: traçado do lote
+    if len(_tr_lei):
+        tr_of = pd.concat([tr_of, _tr_lei], ignore_index=True)
     ids_tracado = set(tr_of.id_concessao) if (tracado and not tr_of.empty) else set()
     sem = sel[~sel.id.isin(com_praca) & ~sel.id.isin(ids_tracado)].copy()
     sem["latitude"], sem["longitude"] = pd.to_numeric(sem.lat, errors="coerce"), pd.to_numeric(sem.lon, errors="coerce")
@@ -1349,7 +1355,9 @@ with aba_mapa:
                    "publica o km, pelas descrições de local do SNV — cálculo próprio); Polo Goiânia (rodovias estaduais "
                    "de GO) e Circuito das Águas (SP, sem km publicados) pelo OpenStreetMap, recortado na região do "
                    "projeto e, no caso de SP, sem os trechos já concedidos — traçado preliminar, cálculo próprio. "
-                   "Critérios por trecho em geo/pipeline_trechos.csv. Lote cujo leilão já foi realizado sai desta "
+                   "Critérios por trecho em geo/pipeline_trechos.csv. Cadastro atualizado todo dia pelas páginas da "
+                   "ANTT (projeto novo entra como 'Cadastro automático — validar', ainda sem traçado nem números do "
+                   "estudo até a curadoria). Lote cujo leilão já foi realizado sai desta "
                    "lista e do mapa e passa para a aba Resultados dos leilões.")
         # alerta: a página da ANTT tem projeto novo (ou que mudou de grupo) e o cadastro ainda não acompanha
         if pipe_mon.get("projetos"):
@@ -1614,6 +1622,8 @@ with aba_op:
     st.subheader(f"{info['nome']} — {info['grupo']}")
     st.caption(f"{info['agencia']} · {info['uf_principal']} · {info['modalidade']} · km (cadastro): {info['km_cadastro'] or '-'}"
                + (f" · {info['lote_obs']}" if info['lote_obs'] else "") + (f" · {info['obs']}" if info['obs'] else ""))
+    if op in AVISO_LEILAO:
+        st.warning("⚠ " + AVISO_LEILAO[op])
     if "PPP" in str(info["modalidade"]):
         st.warning("Concessão patrocinada (PPP): contraprestação do poder concedente muda a contabilidade (ativo "
                    "financeiro/de contrato) e as métricas de receita e capex — comparar com concessões comuns com cautela.")
@@ -2840,7 +2850,7 @@ with aba_pipe:
 # ================================================================== resultados dos leilões do pipeline
 with aba_res:
     try:
-        resultados_aba.render(st, baixar_botao)
+        resultados_aba.render(st, baixar_botao, GRUPOS)
     except Exception as _e:  # noqa: BLE001
         st.error(f"Não foi possível montar a aba de resultados dos leilões: {_e}")
 
