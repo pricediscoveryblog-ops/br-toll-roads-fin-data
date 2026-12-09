@@ -72,7 +72,7 @@ def carregar() -> tuple[pd.DataFrame, pd.DataFrame]:
                 col = "fonte_curadoria" if c == "fonte" else c
                 if col not in res:
                     res[col] = ""
-                res.loc[m, col] = v
+                res.loc[m, col] = "" if v.strip() == "-" else v   # "-" na curadoria apaga o valor automático
             res.loc[m, "curadoria"] = "sim"
     res = res.fillna("")
     # dados do cadastro do lote que o coletor não grava (ex.: contrato vigente de uma otimização)
@@ -87,6 +87,13 @@ def carregar() -> tuple[pd.DataFrame, pd.DataFrame]:
     if not pcur.empty and "id_pipeline" in pcur:
         prop = pd.concat([prop[~prop.id_pipeline.isin(set(pcur.id_pipeline))] if not prop.empty else prop, pcur],
                          ignore_index=True)
+    # vencedor corrigido na curadoria (ex.: 1º colocado inabilitado, contrato com o 2º): refaz a marca nas propostas
+    if not prop.empty and not cur.empty and "vencedor" in cur:
+        for r in cur[cur.vencedor.str.strip().ne("")].itertuples():
+            mp = prop.id_pipeline == r.id_pipeline
+            if mp.any():
+                kv = _sa(r.vencedor).split()[0]
+                prop.loc[mp, "vencedor"] = prop.loc[mp, "proponente"].map(lambda n: "sim" if _sa(n).split()[:1] == [kv] else "")
     for c in ("oferta_vencedora", "aporte_rs", "oferta_segundo", "extensao_km"):
         if c in res:
             res[c + "_n"] = pd.to_numeric(res[c], errors="coerce")
@@ -284,7 +291,7 @@ def render(st, baixar_botao, grupos=()) -> None:
               help="Diferença média, em pontos percentuais de desconto, entre a oferta vencedora e a melhor oferta "
                    "final do 2º colocado (viva-voz quando houve) — cálculo próprio.")
 
-    pend = f[~f.situacao_leilao.isin(["realizado", "realizado (vencedor inabilitado)", "deserto"])]
+    pend = f[~(f.situacao_leilao.str.startswith("realizado") | f.situacao_leilao.eq("deserto"))]
     if len(pend):
         st.warning("Leilões com data já passada e resultado ainda não confirmado: " + "; ".join(
             f"{r.lote} ({r.data:%d/%m/%Y}): {r.situacao_leilao}" for r in pend.itertuples() if pd.notna(r.data))
@@ -312,7 +319,7 @@ def render(st, baixar_botao, grupos=()) -> None:
                                 "Fonte (curadoria)": st.column_config.LinkColumn("Fonte (curadoria)", display_text="fonte"),
                                 "Projeto": st.column_config.LinkColumn("Projeto", display_text="abrir")})
     st.caption("Situação: realizado = ata ou notícia confirma vencedor; realizado (vencedor inabilitado) = a ata de "
-               "julgamento inabilitou o 1º colocado, conferir quem assinou; deserto = sem propostas (o lote continua no "
+               "julgamento inabilitou o 1º colocado, conferir quem assinou; realizado (contrato com o 2º colocado) = curadoria indicou que o contrato ficou com o 2º colocado; deserto = sem propostas (o lote continua no "
                "pipeline); aguardando ata = leilão recente sem ata nem notícia ainda; sem confirmação = mais de 10 dias "
                "sem ata nem notícia (provável adiamento/suspensão); possível adiamento = a página do projeto tem aviso "
                "de adiamento/suspensão. 'Curadoria = sim': campo corrigido ou preenchido à mão em "
