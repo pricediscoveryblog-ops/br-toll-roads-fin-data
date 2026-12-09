@@ -135,6 +135,14 @@ tempo restante da concessão frente às demais do grupo.
 - **Tráfego — Crescimento**: medida LTM a/a, LTM base zero, mensal a/a ou m/m; opção **apenas mesmas praças**
   (neutraliza praça nova, desativada ou renomeada); comparação com o **PIB real**; **decomposição por praça**;
   comparação com medianas (grupo, região, UF, agência) e com uma **cesta de SPEs** escolhida; barra **Prazo analisado**.
+- **Fonte do tráfego** (só para SPEs cujo grupo divulga tráfego mensal ao mercado — hoje Motiva): troca a série da
+  seção de tráfego entre a agência (ANTT/ARTESP, por praça) e a concessionária (RI, total da SPE em veículos
+  equivalentes, sem praças nem veículos físicos). O bloco financeiro e as abas de comparação seguem com a agência.
+- **Concessionária × agência reguladora**: conciliação mês a mês das duas séries — agência decomposta em praças
+  convencionais, free flow por pórtico e free flow por trecho (entrada × saída) na ANTT, ou pagantes × isentos/evasões
+  na ARTESP —, razão concessionária ÷ agência (total, sem free flow por trecho, passeio e comercial), crescimento a/a
+  nas duas fontes, aviso de mês provavelmente incompleto na agência, diagnóstico e notas metodológicas; tabela de
+  todas as SPEs com as duas séries.
 - **Financeiro (CVM)**: periodicidade anual ou LTM; painel de comparação (medianas e cesta) válido para todos os
   gráficos: receita e EBITDA ajustados, margens, receita e EBITDA por unidade (escolha **por veículo equivalente** ou
   **por km de rodovia**), crescimento contra
@@ -215,6 +223,7 @@ METODOLOGIA_FONTES = r"""
 |---|---|
 | Tráfego federal (veículos equivalentes por praça e mês) | ANTT — Dados Abertos (volume de tráfego por praça de pedágio) |
 | Tráfego SP (tráfego diário agregado por mês, pagante) | ARTESP — Dados Abertos |
+| Tráfego divulgado pela concessionária (total da SPE por mês, passeio e comercial, veículos equivalentes) | RI do grupo — Motiva: "Dados e Movimentação nas Concessões", planilhas "Movimentação Mensal" (scripts/coletar_trafego_concessionarias.py, semanal) |
 | Tráfego MS e RS | AGEMS e AGERGS não publicam séries em dados abertos; quando há, vem de curadoria (cadastro de tráfego) |
 | Dados econômicos reportados à ANTT | ANTT — Dados Abertos |
 | Cadastro das SPEs, grupo controlador, km, modalidade | Curadoria sobre ANTT, ARTESP, Agência Minas/Artemig, AGEMS, AGERGS e documentos das empresas; grupo marcado "validar" ainda sem documento |
