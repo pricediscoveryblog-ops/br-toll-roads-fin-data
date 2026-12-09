@@ -1,1 +1,13 @@
 id_pipeline;ordem;proponente;etapa;oferta;unidade;vencedor
+H-SP-NOROESTE;1;EcoRodovias;proposta escrita;1236000000;R$;sim
+H-SP-NOROESTE;2;CCR;proposta escrita;753800000;R$;
+H-SP-RODOANELN;1;Via Appia FIP Infraestrutura;proposta escrita;23.10;% de desconto na contraprestação/aporte (PPP);sim
+H-SP-RODOANELN;2;Consórcio Infraestrutura SP;proposta escrita;5.11;% de desconto na contraprestação/aporte (PPP);
+H-SP-PARANAPANEMA;1;Infra BR V Missouri Holding III (Pátria);viva-voz (oferta final);11.60;% de desconto na contraprestação/aporte (PPP);sim
+H-SP-PARANAPANEMA;2;Consórcio Viaja+SP;viva-voz (oferta final);10.60;% de desconto na contraprestação/aporte (PPP);
+H-MS-CELULOSE;1;Consórcio K&G Rota da Celulose;proposta escrita;9.00;% de desconto;
+H-MS-CELULOSE;2;Consórcio Caminhos da Celulose;proposta escrita;8.00;% de desconto;sim
+H-MS-CELULOSE;3;Rotas do Brasil;proposta escrita;5.00;% de desconto;
+H-ANTT-RIOVAL;1;EcoRodovias;proposta escrita;3.11;% de desconto;sim
+H-MG-TRIANGULO;1;Consórcio Infraestrutura MG (EPR);proposta escrita;0.10;% de desconto;sim
+H-RS-BLOCO3;1;Consórcio Integrasul;proposta escrita;1.30;% de desconto;sim
