@@ -316,6 +316,33 @@ def tracados_oficiais(versao: tuple = ()) -> tuple[pd.DataFrame, str]:
     return pd.DataFrame(linhas), str(g.get("snv", ""))
 
 
+def _km_polilinha(c) -> float:
+    """Extensão de uma polilinha [[lon, lat], ...] em km (haversine)."""
+    a = np.radians(np.asarray(c, dtype=float))
+    if len(a) < 2:
+        return 0.0
+    dlon, dlat = np.diff(a[:, 0]), np.diff(a[:, 1])
+    h = np.sin(dlat / 2) ** 2 + np.cos(a[:-1, 1]) * np.cos(a[1:, 1]) * np.sin(dlon / 2) ** 2
+    return float((2 * 6371.0 * np.arcsin(np.sqrt(h))).sum())
+
+
+@st.cache_data(ttl=TTL, show_spinner=False)
+def trechos_tracado(versao: tuple = ()) -> pd.DataFrame:
+    """Uma linha por trecho (feature) de geo/tracados.geojson: rodovia, UF, km do contrato, km medido na geometria."""
+    try:
+        g = json.loads(ARQ_TRACADOS.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return pd.DataFrame()
+    linhas = []
+    for f in g.get("features", []):
+        p = f["properties"]
+        linhas.append({"id_concessao": p["id_concessao"], "rodovia": p.get("rodovia"), "uf": p.get("uf"),
+                       "km_ini": p.get("km_ini"), "km_fim": p.get("km_fim"),
+                       "km_geo": sum(_km_polilinha(c) for c in f["geometry"]["coordinates"]),
+                       "fonte": p.get("fonte", "")})
+    return pd.DataFrame(linhas)
+
+
 # ---- pipeline de leilões de NOVAS concessões (ANTT "Novos projetos de concessão" + ARTESP/SPI-SP): cadastro em
 # geo/pipeline_leiloes.csv, traçado em geo/pipeline.geojson (scripts/gerar_pipeline.py, workflow pipeline.yml)
 ARQ_PIPE_GEO = Path(__file__).resolve().parent / "geo" / "pipeline.geojson"
@@ -1659,6 +1686,112 @@ with aba_op:
         st.caption(f"Fonte: {pz_op.fonte}." + (f" {pz_op.obs}" if pz_op.obs else "")
                    + (" Início com precisão de mês (dia 1 assumido no cálculo)." if prec == "mês" else "")
                    + " Tempo restante = término − hoje (cálculo próprio).")
+
+    # ---- traçado concedido: mapa com zoom na SPE + trechos (mesma base do mapa da Visão geral)
+    st.markdown("### Traçado concedido")
+    _stt = ARQ_TRACADOS.stat() if ARQ_TRACADOS.exists() else None
+    _ver_tr = (_stt.st_mtime_ns, _stt.st_size) if _stt else ()
+    tr_all, _snv = tracados_oficiais(_ver_tr)
+    tr_op = tr_all[tr_all.id_concessao == op] if not tr_all.empty else pd.DataFrame()
+    trc_op = trechos_tracado(_ver_tr)
+    trc_op = trc_op[trc_op.id_concessao == op] if not trc_op.empty else trc_op
+    tr_lei = pd.DataFrame()
+    if tr_op.empty and op in SPE_LEILAO.values():
+        try:
+            tr_lei = resultados_aba.tracado_leilao(pipe_tr, SPE_LEILAO)   # pipe_tr: lido na Visão geral
+            tr_op = tr_lei[tr_lei.id_concessao == op] if not tr_lei.empty else pd.DataFrame()
+        except Exception:  # noqa: BLE001
+            tr_op = pd.DataFrame()
+    pr_op = ler("pracas_antt")
+    if not pr_op.empty:
+        pr_op = pr_op[(pr_op.id_concessao == op) & pr_op.latitude.notna()].copy()
+    aprox_op = False
+    if tr_op.empty and not pr_op.empty:           # sem traçado oficial: liga as praças da mesma rodovia na ordem do km
+        _q = pr_op.assign(km=pd.to_numeric(pr_op["km_m"], errors="coerce")).dropna(subset=["km"])
+        _ap = [{"id_concessao": op, "path": gq.drop_duplicates(["latitude", "longitude"]).sort_values("km")[
+                    ["longitude", "latitude"]].astype(float).values.tolist(), "trecho": f"Aproximação (liga as praças): {rod}/{uf}"}
+               for (rod, uf), gq in _q.groupby(["rodovia", "uf"]) if gq[["latitude", "longitude"]].drop_duplicates().shape[0] >= 2]
+        if _ap:
+            tr_op, aprox_op = pd.DataFrame(_ap), True
+    if tr_op.empty and pr_op.empty:
+        st.caption("Traçado ainda não disponível para esta SPE (sem geometria oficial nem praças georreferenciadas).")
+    else:
+        cor_op = hex_rgb(COR_GRUPO.get(info["grupo"], "#B0B0B0"))
+        camadas_op = []
+        ufs_geo, ufs_rot = estados_geojson()
+        if ufs_geo:
+            camadas_op.append(pdk.Layer("GeoJsonLayer", ufs_geo, stroked=True, filled=True,
+                                        get_fill_color=[128, 128, 128, 18], get_line_color=[160, 160, 160, 220],
+                                        line_width_min_pixels=1, pickable=False))
+            camadas_op.append(pdk.Layer("TextLayer", ufs_rot, get_position="[lon, lat]", get_text="sigla", get_size=12,
+                                        get_color=[150, 150, 150, 230], pickable=False))
+        pts_ = []
+        if not tr_op.empty:
+            _l = tr_op[["path", "trecho"]].copy()
+            _l["nome"], _l["extra"] = info["nome"], "Traçado: " + _l.trecho
+            camadas_op.append(pdk.Layer("PathLayer", _l, get_path="path", get_color=cor_op, width_min_pixels=4,
+                                        get_width=5, opacity=0.9, pickable=True, auto_highlight=True,
+                                        joint_rounded=True, cap_rounded=True))
+            pts_ += [xy for c in _l.path for xy in c]
+        if not pr_op.empty:
+            _p = pr_op.copy()
+            _p["nome"] = _p.praca_de_pedagio.astype(str)
+            _p["extra"] = "Praça de pedágio — " + _p.rodovia.astype(str) + "/" + _p.uf.astype(str) + (
+                " km " + _p["km_m"].astype(str) if "km_m" in _p else "")
+            camadas_op.append(pdk.Layer("ScatterplotLayer", _p[["longitude", "latitude", "nome", "extra"]],
+                                        get_position="[longitude, latitude]", get_fill_color=[30, 30, 30, 230],
+                                        get_radius=1500, radius_min_pixels=4, radius_max_pixels=8, stroked=True,
+                                        get_line_color=[255, 255, 255], line_width_min_pixels=1, pickable=True))
+            pts_ += _p[["longitude", "latitude"]].astype(float).values.tolist()
+        _a = np.asarray(pts_, dtype=float)
+        _lon0, _lon1, _lat0, _lat1 = _a[:, 0].min(), _a[:, 0].max(), _a[:, 1].min(), _a[:, 1].max()
+        _span = max(_lon1 - _lon0, (_lat1 - _lat0) * 1.4, 0.05)
+        _zoom = float(np.clip(np.log2(360 / _span) - 0.9, 3.5, 11))
+        mc1, mc2 = st.columns([3, 2])
+        with mc1:
+            st.pydeck_chart(pdk.Deck(
+                map_style=None, layers=camadas_op,
+                initial_view_state=pdk.ViewState(latitude=(_lat0 + _lat1) / 2, longitude=(_lon0 + _lon1) / 2, zoom=_zoom),
+                tooltip={"text": "{nome}\n{extra}"}), height=420)
+        with mc2:
+            if not trc_op.empty:
+                tb_ = trc_op.copy()
+                tb_["Trecho (km do contrato)"] = [f"{a_:,.1f} – {b_:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                                                  if pd.notna(a_) and pd.notna(b_) else "malha do lote"
+                                                  for a_, b_ in zip(tb_.km_ini, tb_.km_fim)]
+                tb_["Extensão contratual (km)"] = (pd.to_numeric(tb_.km_fim, errors="coerce")
+                                                   - pd.to_numeric(tb_.km_ini, errors="coerce")).abs()
+                # malha inteira do lote (KMZ ARTESP etc.): a geometria soma as duas pistas, alças e acessos e
+                # superestima a extensão — não é mostrada
+                tb_.loc[tb_.km_ini.isna(), "km_geo"] = np.nan
+                tb_ = tb_.rename(columns={"rodovia": "Rodovia", "uf": "UF", "km_geo": "Extensão no traçado (km)",
+                                          "fonte": "Fonte"})
+                st.dataframe(tb_[["Rodovia", "UF", "Trecho (km do contrato)", "Extensão contratual (km)",
+                                  "Extensão no traçado (km)", "Fonte"]], hide_index=True, width="stretch",
+                             column_config={"Extensão contratual (km)": st.column_config.NumberColumn(format="%.1f"),
+                                            "Extensão no traçado (km)": st.column_config.NumberColumn(format="%.1f")})
+                k1, k2 = st.columns(2)
+                so_malha = tb_["Extensão no traçado (km)"].isna().all()
+                k1.metric("Trechos", len(trc_op) if not so_malha else "malha do lote")
+                k2.metric("Extensão no traçado", "-" if so_malha else
+                          f"{tb_['Extensão no traçado (km)'].sum():,.0f} km".replace(",", "."),
+                          help="Soma do comprimento da geometria dos trechos com km de contrato (cálculo próprio). Pode "
+                               "diferir do km do cadastro: acessos e marginais podem ficar de fora. Malha inteira do lote "
+                               "(KMZ da ARTESP) não é medida, porque soma as duas pistas, alças e acessos.")
+                st.caption(f"km (cadastro): {info['km_cadastro'] or '-'}")
+            elif not tr_op.empty:
+                st.dataframe(pd.DataFrame({"Trecho": tr_op.trecho.unique()}), hide_index=True, width="stretch")
+            if not pr_op.empty:
+                st.caption(f"{len(pr_op)} praça(s) de pedágio georreferenciada(s) (pontos pretos).")
+        st.caption(
+            ("Traçado aproximado: sem geometria oficial, a linha liga as praças de pedágio da mesma rodovia na ordem "
+             "do km (cálculo próprio). " if aprox_op else
+             "Traçado do lote no pipeline de leilões (preliminar). " if not tr_lei.empty else
+             f"Fonte do traçado: mesma base do mapa da Visão geral — federais = km dos trechos concedidos (ANTT) sobre "
+             f"o SNV {_snv} do DNIT; SP = KMZ da ARTESP; MG/PR/MS/RS = bases estaduais e critérios de "
+             f"geo/complementos_tracados.csv. ")
+            + "Extensão no traçado = comprimento da geometria (cálculo próprio)."
+            + (f" ⚠ {NOTA_TRACADO[op]}" if op in NOTA_TRACADO else ""))
 
     t = traf[traf.id_concessao == op]
     m = pd.DataFrame()
