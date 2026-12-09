@@ -117,11 +117,12 @@ import pipeline_fin
 import mef_spe
 import manual_aba
 import resultados_aba
+import trafego_divulgado
 import importlib
 
 # o Streamlit Cloud recarrega o app.py a cada commit, mas mantém em memória os módulos importados: sem o reload, um
 # commit que muda app.py e um módulo ao mesmo tempo roda o app.py novo com o módulo antigo (AttributeError)
-for _mod in (macro_aba, pipeline_fin, mef_spe, manual_aba, resultados_aba):
+for _mod in (macro_aba, pipeline_fin, mef_spe, manual_aba, resultados_aba, trafego_divulgado):
     importlib.reload(_mod)
 
 st.set_page_config(page_title="BR Toll Roads Fin Data", page_icon="🛣️", layout="wide")
@@ -1793,10 +1794,22 @@ with aba_op:
             + "Extensão no traçado = comprimento da geometria (cálculo próprio)."
             + (f" ⚠ {NOTA_TRACADO[op]}" if op in NOTA_TRACADO else ""))
 
-    t = traf[traf.id_concessao == op]
+    t_ag = traf[traf.id_concessao == op]     # série da agência (ANTT/ARTESP/curadoria)
+    t = t_ag
     m = pd.DataFrame()
     pasta_m = pasta_macro()
     st.markdown("### Tráfego")
+    t_div = trafego_divulgado.como_trafego(op)   # série divulgada pela concessionária ao mercado (RI), se houver
+    if not t_div.empty:
+        rot_ag = f"Agência reguladora ({t_ag.fonte.iloc[0]})" if not t_ag.empty else "Agência reguladora"
+        fonte_tr = st.radio(
+            "Fonte do tráfego", [rot_ag, trafego_divulgado.rotulo_fonte(op)], horizontal=True, key=f"op_fonte_traf_{op}",
+            help="A concessionária divulga ao mercado (RI) o tráfego mensal em veículos equivalentes, só o total da SPE "
+                 "(sem praças e sem veículos físicos). A agência publica por praça. As duas séries podem diferir — "
+                 "ver 'Concessionária × agência reguladora' abaixo. Vale para os gráficos desta seção; as métricas "
+                 "por veíc. eq. do bloco financeiro e as abas de comparação seguem com a agência.")
+        if fonte_tr != rot_ag:
+            t = t_div
     if t.empty:
         st.info("Sem tráfego publicado para esta SPE.")
     else:
@@ -1849,6 +1862,8 @@ with aba_op:
             dist = pm.dropna(how="all").groupby(pm.dropna(how="all").index.year).sum()
             dist = dist.loc[dist.index.isin(a.ano)]
             dist.index = [str(x_) for x_ in dist.index]
+        if t.veic_total.isna().all():          # fonte sem veículos físicos (série da concessionária)
+            fig.data = tuple(tr_ for tr_ in fig.data if "físicos" not in (tr_.name or ""))
         v1, v2 = st.columns(2)
         v1.plotly_chart(layout(fig, f"Volume de tráfego (fonte: {fonte})", h=400), width="stretch")
         if n_pracas < 2:
@@ -1908,7 +1923,7 @@ with aba_op:
         cesta_modo = c3.radio("Mostrar a cesta como", ["Mediana da cesta", "Cada SPE"], horizontal=True,
                               key="op_cesta_modo", disabled=not cesta)
 
-        ab_ = serie_aberta(t, traf)
+        ab_ = serie_aberta(t, traf if t.fonte.iloc[0] in set(traf.fonte) else t)
         niv_tot = cresc_pracas(pm, modo_k, mesmas, pm.index[0], ab_)[0].nivel.dropna()
         teste = cresc_pracas(pm, modo_k, mesmas, niv_tot.index[0] if len(niv_tot) else None, ab_)[0]
         if len(niv_tot) < 2 or (aa and teste.cresc.notna().sum() == 0):
@@ -2097,6 +2112,24 @@ with aba_op:
         pp["pct_pesados"] = pp.veic_pesado / pp.veic_total
         with st.expander("Praças — últimos 12 meses"):
             st.dataframe(pp.sort_values("veic_eq", ascending=False), hide_index=True, width="stretch")
+
+    # ---- tráfego divulgado pela concessionária x agência (conciliação e diferenças metodológicas)
+    if not t_div.empty and not t_ag.empty:
+        trafego_divulgado.secao_comparativo(op, info["nome"], ler("trafego_equivalente"), ler("trafego_artesp"),
+                                            layout, eixo_mensal, baixar_botao)
+        with st.expander("Todas as SPEs com tráfego divulgado pela concessionária — LTM nas duas fontes"):
+            rs_ = trafego_divulgado.resumo_todas(ler("trafego_equivalente"), ler("trafego_artesp"), nomes)
+            if rs_.empty:
+                st.info("Sem SPEs com as duas séries.")
+            else:
+                st.dataframe(rs_, hide_index=True, width="stretch",
+                             column_config={"Último mês comum": st.column_config.DateColumn(format="MM/YYYY"),
+                                            "LTM agência": st.column_config.NumberColumn(format="%.0f"),
+                                            "LTM concessionária": st.column_config.NumberColumn(format="%.0f"),
+                                            **{c_: st.column_config.NumberColumn(format="percent")
+                                               for c_ in ("Concessionária ÷ agência (LTM)", "Razão mín. 24m", "Razão máx. 24m")}})
+                st.caption("Cálculo próprio. LTM = 12 meses até o último mês com as duas séries (mês provavelmente "
+                           "incompleto na agência fica fora). ARTESP: só pagantes.")
 
     # ---- financeiro CVM
     st.markdown("### Financeiro (CVM)")
@@ -2666,7 +2699,7 @@ with aba_op:
                                             "exercicio_ebitda": st.column_config.NumberColumn("Exercício", format="%d")})
 
     # ---- dados econômicos ANTT (reportados ao regulador)
-    if not t.empty and t.fonte.iloc[0] == "ANTT":
+    if not t_ag.empty and t_ag.fonte.iloc[0] == "ANTT":
         rec, cus, inv = anual_antt("receita_pedagio"), anual_antt("custos_operacionais"), anual_antt("investimentos")
         fa = rec[rec.id_concessao == op].rename(columns={"valor": "receita_pedagio"}) if not rec.empty else pd.DataFrame()
         for nome, dd in (("custos_operacionais", cus), ("investimentos", inv)):
@@ -2674,7 +2707,7 @@ with aba_op:
                 fa = fa.merge(dd[dd.id_concessao == op].rename(columns={"valor": nome}), on=["id_concessao", "ano"], how="outer")
         if len(fa):
             with st.expander("Dados econômicos reportados à ANTT (R$, anual)"):
-                eq_ano = t.groupby(t.mes.dt.year).veic_eq.sum()
+                eq_ano = t_ag.groupby(t_ag.mes.dt.year).veic_eq.sum()
                 fa["tarifa_media_por_veic_eq"] = fa.receita_pedagio / fa.ano.map(eq_ano)
                 st.plotly_chart(px.bar(fa.sort_values("ano"), x="ano", y=[c_ for c_ in ("receita_pedagio", "custos_operacionais", "investimentos") if c_ in fa],
                                        barmode="group", labels={"value": "R$", "ano": ""}), width="stretch")
