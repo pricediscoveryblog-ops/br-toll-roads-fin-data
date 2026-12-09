@@ -2856,7 +2856,7 @@ with aba_pipe:
 # ================================================================== resultados dos leilões do pipeline
 with aba_res:
     try:
-        resultados_aba.render(st, baixar_botao, GRUPOS)
+        resultados_aba.render(st, baixar_botao, GRUPOS, dict(zip(cad.id, cad.grupo)))
     except Exception as _e:  # noqa: BLE001
         st.error(f"Não foi possível montar a aba de resultados dos leilões: {_e}")
 

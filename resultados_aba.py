@@ -21,9 +21,14 @@ ARQS = ["resultados_leiloes.csv", "resultados_propostas.csv", "resultados_curado
 CAMPOS_LOTE = ["orgao", "tipo", "lote", "rodovias", "ufs", "extensao_km", "data_leilao", "id_concessao"]
 FLAG_LEILAO = "leilão — aguardando homologação"
 # apelidos de grupos (nome do proponente -> grupo do cadastro); o resto casa pelo nome do grupo dentro do nome do vencedor
-APELIDOS = [("ccr", "Motiva"), ("motiva", "Motiva"), ("reune", "Pátria"), ("way concess", "Grupo Way"),
-            ("ecorodovias", "Ecorodovias"), ("ecovias", "Ecorodovias"), ("vinci", "Vinci Highways"),
-            ("azevedo", "Azevedo & Travassos")]
+# (casam no início de palavra do nome do vencedor, sem acento e em minúscula)
+APELIDOS = [("ccr", "Motiva"), ("motiva", "Motiva"), ("reune", "Pátria"), ("patria", "Pátria"),
+            ("infraestrutura brasil holding", "Pátria"), ("infraestrutura holding", "Pátria"), ("infra br v", "Pátria"),
+            ("consorcio infraestrutura pr", "EPR"), ("consorcio infraestrutura mg", "EPR"), ("infraestrutura pr", "EPR"),
+            ("infraestrutura mg", "EPR"), ("epr", "EPR"), ("4um", "Nova Rodovias"), ("4 um", "Nova Rodovias"),
+            ("way concess", "Grupo Way"), ("rotas do brasil", "Grupo Way"), ("ecorodovias", "Ecorodovias"),
+            ("ecovias", "Ecorodovias"), ("vinci", "Vinci Highways"), ("conasa", "Conasa/Zeta (consórcio)"),
+            ("arteris", "Arteris"), ("azevedo", "Azevedo & Travassos")]
 
 
 def versao() -> tuple:
@@ -141,7 +146,7 @@ def grupo_do_vencedor(vencedor: str, grupos) -> str:
     v = _sa(vencedor)
     gs = [g for g in grupos if g and not str(g).startswith("(")]
     for ap, g in APELIDOS:
-        if ap in v:
+        if re.search(r"(?:^|[^a-z0-9])" + re.escape(ap), v):
             return next((x for x in gs if _sa(x) == _sa(g)), g)
     tok_v = set(re.findall(r"[a-z0-9]+", v))
     for g in gs:
@@ -151,6 +156,17 @@ def grupo_do_vencedor(vencedor: str, grupos) -> str:
         if tok and tok[0] in tok_v:
             return g
     return re.sub(r"\s+(S\.?\s?A\.?|Ltda\.?)$", "", str(vencedor).strip(), flags=re.I) or "(não identificado)"
+
+
+def grupo_controlador(vencedor: str, grupo_cur: str, id_concessao: str, grupos, grupo_por_id=None) -> str:
+    """Grupo controlador do vencedor: curadoria (coluna grupo) > grupo no cadastro do contrato ligado ao lote
+    (id_concessao; para otimização o app já troca para o grupo do vencedor) > apelidos/nome do vencedor."""
+    if grupo_cur:
+        return grupo_cur
+    g = (grupo_por_id or {}).get(str(id_concessao or ""), "")
+    if g and not str(g).startswith("("):
+        return g
+    return grupo_do_vencedor(vencedor, grupos) if vencedor else ""
 
 
 def _registrado(cad: pd.DataFrame, r) -> str:
@@ -286,7 +302,7 @@ AGRUP = {"Lote": None, "Ano do leilão": "ano", "Região": "regiao", "UF": "uf",
          "Agência": "agencia", "Nº de proponentes": "faixa_n", "Grupo do vencedor": "grupo_v"}
 
 
-def _base_analise(f: pd.DataFrame, prop: pd.DataFrame, grupos=()) -> pd.DataFrame:
+def _base_analise(f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=None) -> pd.DataFrame:
     """Uma linha por leilão realizado com nº de propostas, desconto vencedor, distância para o 2º e para a média dos
     demais (só leilões por desconto na tarifa, em p.p.) — cálculo próprio."""
     b = f[f.situacao_leilao.str.startswith("realizado")].copy()
@@ -295,7 +311,8 @@ def _base_analise(f: pd.DataFrame, prop: pd.DataFrame, grupos=()) -> pd.DataFram
     b["faixa_n"] = b.n_prop_n.map(lambda n: "" if pd.isna(n) else ("1 (proposta única)" if n == 1 else
                                                                     "2" if n == 2 else "3" if n == 3 else "4 ou mais"))
     gcur = b.get("grupo", pd.Series([""] * len(b), index=b.index))
-    b["grupo_v"] = [g or grupo_do_vencedor(v, grupos) for g, v in zip(gcur, b.vencedor)]
+    idc = b.get("id_concessao", pd.Series([""] * len(b), index=b.index))
+    b["grupo_v"] = [grupo_controlador(v, g, i, grupos, grupo_por_id) for v, g, i in zip(b.vencedor, gcur, idc)]
     b["desc_tarifa"] = b.unidade.astype(str).eq("% de desconto")
     b["dist_2o"] = (b.oferta_vencedora_n - b.oferta_segundo_n).where(b.desc_tarifa)
     med = {}
@@ -326,8 +343,8 @@ def _explode(b: pd.DataFrame, chave: str) -> pd.DataFrame:
     return e
 
 
-def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=()) -> None:
-    b = _base_analise(f, prop, grupos)
+def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=None) -> None:
+    b = _base_analise(f, prop, grupos, grupo_por_id)
     if b.empty:
         return
     st.subheader("Concorrência: número de propostas por leilão")
@@ -403,7 +420,7 @@ def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=()) -> None:
                "média; cada ponto é um leilão. Lote em mais de uma UF/região entra em cada uma — cálculo próprio.")
 
 
-def render(st, baixar_botao, grupos=()) -> None:
+def render(st, baixar_botao, grupos=(), grupo_por_id=None) -> None:
     res, prop = carregar()
     st.caption("Resultado dos leilões dos lotes do pipeline e, como histórico, dos leilões rodoviários desde 2022 (federais e "
                "estaduais de SP, MG, MS e RS). Fontes: atas "
@@ -449,8 +466,9 @@ def render(st, baixar_botao, grupos=()) -> None:
     tab = pd.DataFrame({
         "Data": f.data.dt.strftime("%d/%m/%Y"), "Agência": f.agencia, "Lote": f.lote, "Tipo": f.tipo_rot,
         "Rodovias": f.rodovias, "UF": f.ufs, "Situação": f.situacao_leilao, "Vencedor": f.vencedor,
-        "Grupo do vencedor": [(g or grupo_do_vencedor(v, grupos)) if v else "" for v, g in
-                              zip(f.vencedor, f.get("grupo", pd.Series([""] * len(f), index=f.index)))],
+        "Grupo do vencedor": [grupo_controlador(v, g, i, grupos, grupo_por_id) for v, g, i in
+                              zip(f.vencedor, f.get("grupo", pd.Series([""] * len(f), index=f.index)),
+                                  f.get("id_concessao", pd.Series([""] * len(f), index=f.index)))],
         "Critério": f.get("criterio", ""),
         "Oferta vencedora": [fmt_oferta(v, u) for v, u in zip(f.oferta_vencedora_n, f.unidade)],
         "Aporte (R$ mi)": f.aporte_rs_n / 1e6, "Proponentes": f.n_prop_n,
@@ -481,7 +499,7 @@ def render(st, baixar_botao, grupos=()) -> None:
                "vantagem sobre ele e grupo do vencedor: cálculo próprio. Leilão realizado entra sozinho no mapa e no "
                "Operacional por SPE, no grupo do vencedor, com aviso de homologação pendente, até a SPE ser cadastrada.")
 
-    _analises(st, f, prop, grupos)
+    _analises(st, f, prop, grupos, grupo_por_id)
 
     # ---- propostas de um leilão
     com_prop = [i for i in f.id_pipeline if not prop.empty and prop.id_pipeline.eq(i).any()]
