@@ -1,0 +1,56 @@
+name: resultados-leiloes
+
+# Verifica, a partir do dia seguinte à data de cada leilão do pipeline (geo/pipeline_leiloes.csv) e do histórico
+# (geo/leiloes_historico.csv), se o leilão ocorreu: atas da ANTT (propostas de cada proponente, viva-voz, vencedor,
+# aporte) e notícias da B3. Grava geo/resultados_leiloes.csv, geo/resultados_propostas.csv e geo/resultados_log.json.
+# Lote com leilão realizado sai do pipeline no app e passa para a aba "Resultados dos leilões".
+on:
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Reverificar também os lotes já finalizados"
+        type: boolean
+        default: false
+  push:
+    paths:
+      - "scripts/coletar_resultados.py"
+      - "geo/pipeline_leiloes.csv"
+      - "geo/leiloes_historico.csv"
+      - ".github/workflows/resultados.yml"
+  schedule:
+    - cron: "41 11 * * *"   # todo dia, 08:41 BRT
+    - cron: "41 22 * * *"   # todo dia, 19:41 BRT (pega a ata publicada no próprio dia do leilão)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: resultados-leiloes
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependências
+        run: pip install -q "pandas>=2.2" "pypdf>=4.2"
+      - name: Coletar resultados
+        run: python scripts/coletar_resultados.py ${{ github.event.inputs.forcar == 'true' && '--forcar' || '' }}
+      - name: Commitar se mudou
+        run: |
+          git config user.name "resultados-bot"
+          git config user.email "resultados-bot@users.noreply.github.com"
+          git add geo/resultados_leiloes.csv geo/resultados_propostas.csv geo/resultados_log.json
+          # o log muda a cada execução: só commita se os resultados mudaram
+          if git diff --cached --quiet -- geo/resultados_leiloes.csv geo/resultados_propostas.csv; then echo "sem mudança"; exit 0; fi
+          git commit -q -m "resultados de leilões $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do
+            git pull -q --rebase origin main && git push -q && exit 0
+            sleep 5
+          done
+          exit 1
