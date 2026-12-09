@@ -173,13 +173,25 @@ ECO_IDS = {
     "ecoviascerrado": "F-ECER", "ecoviasdocerrado": "F-ECER",
     "ecoviasriominas": "F-ERM", "ecoriominas": "F-ERM",
     "ecoviasaraguaia": "F-EARA", "ecoviasdoaraguaia": "F-EARA",
-    "ecoviasnoroestepaulista": "S-L31", "ecoviasraposocastello": "S-L34",
+    "ecoviasnoroestepaulista": "S-L31", "econoroeste": "S-L31", "ecoviasraposocastello": "S-L34",
     "ecoviassul": "F-ECOSUL", "ecosul": "F-ECOSUL",
 }
 MESES_PDF = {"jan": 1, "fev": 2, "mar": 3, "abr": 4, "mai": 5, "jun": 6, "jul": 7, "ago": 8, "set": 9, "out": 10,
              "nov": 11, "dez": 12}
 _NUM = re.compile(r"^-?\d{1,3}(?:\.\d{3})*$")
 _PCT = re.compile(r"^-?\d+,\d+%?$")
+
+
+def _id_eco(nome: str) -> str | None:
+    """Nome no comunicado -> id; tira '(ex-...)' e tolera erro de OCR (semelhança >= 0,85 com um nome conhecido)."""
+    import difflib
+    n = _norm(re.sub(r"\(.*?\)", "", nome))
+    if n in ECO_IDS:
+        return ECO_IDS[n]
+    if n.startswith("ecovias") and n.endswith("castello"):
+        return "S-L34"
+    perto = difflib.get_close_matches(n, list(ECO_IDS), n=1, cutoff=0.85) if n.startswith("eco") else []
+    return ECO_IDS[perto[0]] if perto else None
 
 
 def links_ecorodovias() -> list[dict]:
@@ -286,7 +298,7 @@ def ler_comunicado_ecorodovias(txt: str, url: str, modo: str, data_pub: str = ""
         if "consolidado" in _norm(nome) and total_cons is None and v1:
             total_cons = v1
             continue
-        id_ = ECO_IDS.get(_norm(nome))
+        id_ = _id_eco(nome)
         if not id_ and v1 and len(_norm(nome)) > 3 and not re.search(r"total|consolid|considera", _norm(nome)):
             desconhecidos.append(nome)
         if not id_ or id_ in vistos or (v1 is None and v0 is None):
