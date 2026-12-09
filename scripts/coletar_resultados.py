@@ -183,9 +183,12 @@ RS = r"R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?)"
 
 
 def limpar(t: str) -> str:
-    t = t.replace("–", "–").replace("—", "–").replace(" ", " ")
-    t = re.sub(r"-\s*\n\s*", "", t)                       # hifenização no fim de linha
-    t = re.sub(r"(?<=[a-zà-ú])[0-9](?=[a-zà-ú])", "ti", t)  # ligadura "ti" que o PDF exporta como dígito
+    t = unicodedata.normalize("NFKC", t)  # ligaduras tipográficas (ﬁ, ﬂ)
+    t = t.replace("\u2013", "–").replace("\u2014", "–").replace("\u00a0", " ")
+    t = re.sub(r"-\s*\n\s*", "", t)  # hifenização no fim de linha
+    # ligadura "ti" que o PDF exporta como dígito ou "<" (par8cipar, Compe00vo, <tularidade)
+    t = re.sub(r"(?<=[a-zà-ú])[0-9]{1,2}(?=[a-zà-ú])", lambda m: "ti" * len(m.group(0)), t)
+    t = re.sub(r"(?<=\s)[<0-9](?=[a-zà-ú]{3,})", "ti", t)
     return re.sub(r"\s+", " ", t).strip()
 
 
@@ -266,6 +269,11 @@ def ler_ata(t: str) -> dict:
     out["propostas"], out["unidade"] = ler_propostas(t)
     venc, pos = ler_vencedor(t)
     out["vencedor"] = venc
+    if not out["propostas"] and venc:  # proposta única: "desconto ofertado ..., correspondente a 0,01%"
+        mu = re.search(r"desconto\s+ofertado[^.%]{0,160}?(?:correspondente\s+a|de)\s+(" + NUM + r")\s*%", t, re.I)
+        if mu and pos >= 0 and mu.start() < pos:
+            out["propostas"] = [{"ordem": 1, "proponente": venc, "oferta": num_br(mu.group(1))}]
+            out["unidade"] = "% de desconto"
     out["trecho"] = t[max(0, pos - 450):pos + 350] if pos >= 0 else t[:500]
     janela = t[pos:pos + 600] if pos >= 0 else ""
     mf = (re.search(r"desconto\s+final\s+(?:ofertado\s+)?(?:de\s+)?(" + NUM + r")\s*%", janela, re.I)
