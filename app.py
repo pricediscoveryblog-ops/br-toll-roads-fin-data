@@ -2023,12 +2023,19 @@ with aba_op:
                 st.warning("Receita de construção **estimada** (não identificada na DRE/DVA/DFC desta SPE) em: "
                            + ", ".join(est_["x"].astype(str)) + ". Estimativa própria = capex da DFC × fator histórico "
                            "(mediana de receita de construção ÷ capex nas SPEs em que ela é identificada).")
+            if "receita_construcao_diferenca" in d and d["receita_construcao_diferenca"].fillna(False).astype(bool).any():
+                dif_ = d[d["receita_construcao_diferenca"].fillna(False).astype(bool)]
+                st.info("Receita de construção **pelo ano fechado** (o ITR não trouxe a linha, mas a DFP do ano trouxe) em: "
+                        + ", ".join(dif_["x"].astype(str)) + ". Cálculo próprio: construção do ano (DFP) − trimestres "
+                        "identificados; com mais de um trimestre sem a linha, o restante é rateado pelo capex desses "
+                        "trimestres. No LTM, soma dos 4 trimestres.")
             if "fonte_construcao" in d and d["fonte_construcao"].fillna("").str.contains("não estimada").any():
                 ne_ = d[d["fonte_construcao"].fillna("").str.contains("não estimada")]
                 st.caption("Sem construção identificada e sem estimativa (construção estimada ≥ 90% da receita, típico de "
                            "pré-operação) — a receita pode conter construção em: " + ", ".join(ne_["x"].astype(str)) + ".")
             st.caption("Receita líquida ajustada = receita líquida sem receita de construção (ICPC 01; identificada na DRE, "
-                       "DVA ou DFC, ou estimada pelo capex quando não identificada). EBITDA ajustado = EBIT + D&A − margem de construção + constituição da provisão de "
+                       "DVA ou DFC; trimestre sem a linha = ano fechado (DFP) − trimestres identificados; sem DFP que a "
+                       "identifique, estimada pelo capex). EBITDA ajustado = EBIT + D&A − margem de construção + constituição da provisão de "
                        "manutenção (ajuste não caixa da DFC; atualização monetária/AVP pura fica de fora por ser financeira). "
                        "Pós-arrendamento = − pagamentos de arrendamento (principal + juros) da DFC.")
             # receita e EBITDA normalizados (comparáveis entre SPEs de tamanhos diferentes)

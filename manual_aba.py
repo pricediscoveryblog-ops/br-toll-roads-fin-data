@@ -196,7 +196,14 @@ METODOLOGIA_FORMULAS = r"""
 #### Ajustes de concessão (cálculo próprio)
 
 - **Receita líquida ajustada** = receita líquida − receita de construção (ICPC 01). O custo de construção sai do custo e a
-  margem de construção sai do EBITDA.
+  margem de construção sai do EBITDA. A receita de construção vem, em ordem de preferência:
+  1. *Identificada* na DRE, na DVA ou na DFC do período.
+  2. *Pelo ano fechado*: trimestre em que o ITR não traz a linha, num ano em que a DFP traz → construção do ano (DFP) −
+     trimestres identificados; com mais de um trimestre sem a linha, o restante (e a margem) é rateado pelo capex desses
+     trimestres. Os trimestres passam a somar o ano. Limite: até 90% da receita do trimestre.
+  3. *Estimada*: sem DFP que identifique (ex.: ano corrente ainda sem DFP) → capex orgânico da DFC × fator (mediana de
+     construção ÷ capex nas SPEs em que ela é identificada). Não estima quando passaria de 90% da receita (pré-operação).
+  O LTM é a soma dos 4 trimestres com esses valores.
 - **EBITDA ajustado** = EBIT + D&A − margem de construção + constituição da provisão de manutenção (ajuste não caixa da
   DFC). Linhas mistas "provisão e atualização monetária" entram inteiras (a DFC não separa); atualização/AVP pura fica fora.
 - **EBITDA ajustado pós-arrendamento** = EBITDA ajustado − pagamentos de arrendamento (principal + juros, DFC).
