@@ -86,7 +86,8 @@ def chave(u: str) -> str:
 
 
 class _Links(HTMLParser):
-    """Links (href + texto) dentro do miolo da página e todos os `data-url` (abas que a página carrega por JS)."""
+    """Links (href + texto) e todos os `data-url` (abas que a página carrega por JS). O filtro pelo caminho do projeto,
+    em varrer_projeto, descarta os links de menu e rodapé (os blocos de algumas páginas ficam fora de #content)."""
 
     def __init__(self):
         super().__init__()
@@ -104,7 +105,7 @@ class _Links(HTMLParser):
             self._pilha.append(dentro)
             if dentro:
                 self._prof += 1
-        if tag == "a" and a.get("href") and self._prof > 0:
+        if tag == "a" and a.get("href"):
             self._a = [a["href"], ""]
 
     def handle_endtag(self, tag):
@@ -129,7 +130,7 @@ def varrer_projeto(raiz: str, log: list) -> tuple[list[tuple[str, str]], list[st
         u = fila.pop(0)
         n += 1
         try:
-            html = baixar(u)[0].decode("utf-8", "ignore")
+            html = baixar(u + "?b_size:int=1000")[0].decode("utf-8", "ignore")  # pastas paginadas de 20 em 20
         except Exception as e:  # noqa: BLE001
             log.append(f"erro ao abrir {u}: {e}")
             continue
@@ -260,17 +261,18 @@ def ler_ata(t: str) -> dict:
     if re.search(r"leil[ãa]o\s+(?:foi\s+)?(?:declarado\s+)?desert|n[ãa]o\s+houve\s+(?:a\s+)?(?:apresenta[çc][ãa]o\s+de\s+)?propostas?"
                  r"|nenhuma\s+proposta", t, re.I):
         out["deserto"] = True
-    if re.search(r"\binabilitad[ao]\b", t, re.I) and not re.search(r"n[ãa]o\s+(?:foi|ser[áa])\s+inabilitad", t, re.I):
+    if re.search(r"inabilita[çc][ãa]o|\binabilitad[ao]s?\b|julg\w*\s+inabilitad", t, re.I) and not re.search(r"n[ãa]o\s+(?:foi|ser[áa])\s+inabilitad", t, re.I):
         out["inabilitado"] = True
     out["propostas"], out["unidade"] = ler_propostas(t)
     venc, pos = ler_vencedor(t)
     out["vencedor"] = venc
+    out["trecho"] = t[max(0, pos - 450):pos + 350] if pos >= 0 else t[:500]
     janela = t[pos:pos + 600] if pos >= 0 else ""
     mf = (re.search(r"desconto\s+final\s+(?:ofertado\s+)?(?:de\s+)?(" + NUM + r")\s*%", janela, re.I)
           or re.search(r"desconto\s+final\s+(?:ofertado\s+)?(?:de\s+)?(" + NUM + r")\s*%", t, re.I))
     if mf:
         out["oferta_final"] = num_br(mf.group(1))
-    elif janela:
+    elif janela and not out["unidade"].startswith("%"):
         mo = re.search(r"(?:outorga|ágio|oferta|valor)[^.]{0,80}?" + RS, janela, re.I)
         if mo:
             out["oferta_final"] = num_br(mo.group(1))
@@ -291,6 +293,11 @@ def ler_ata(t: str) -> dict:
             pcts = re.findall(r"(" + NUM + r")\s*%", fr)
             if len(citados) == 1 and pcts:
                 out["viva_voz"][citados[0]] = num_br(pcts[-1])
+        if venc and out["oferta_final"] is None:
+            k = chave_nome(venc)
+            fin = [v for n, v in out["viva_voz"].items() if chave_nome(n) == k]
+            if fin:
+                out["oferta_final"] = fin[-1]
         if venc and out["oferta_final"] is not None:
             k = chave_nome(venc)
             for n in out["propostas"]:
@@ -454,8 +461,10 @@ def processar(lote: dict, hoje: date, noticias: list[dict], anterior: dict, log:
             if not txt:
                 continue
             a = ler_ata(txt)
-            if re.search(r"julgamento", u, re.I):
-                julg_inab = julg_inab or a["inabilitado"]
+            if re.search(r"julgamento", u, re.I) or re.search(r"inabilitad", tit, re.I):
+                julg_inab = julg_inab or a["inabilitado"] or bool(re.search(r"inabilitad", tit, re.I))
+            lg.append(f"  lido: {len(a['propostas'])} propostas, vencedor={a['vencedor']!r}, final={a['oferta_final']}, "
+                      f"inabilitado={a['inabilitado']} | trecho: {a.get('trecho', '')}")
             if ata is None and (a["propostas"] or a["vencedor"] or a["deserto"]):
                 # a ata precisa ser do leilão: datas de 2+ anos antes são de outro certame do mesmo projeto
                 ata, fonte_ata = a, u
@@ -557,7 +566,7 @@ def main() -> int:
         ant = estado.get(lote["id_pipeline"], {})
         tem_props = (prop.id_pipeline == lote["id_pipeline"]).any()
         finalizado = ant.get("situacao_leilao") in FINAIS and (tem_props or ant.get("situacao_leilao") == "deserto")
-        if (finalizado and not args.forcar) or (hoje - lote["d"]).days > DIAS_MAX and ant:
+        if not args.forcar and (finalizado or ((hoje - lote["d"]).days > DIAS_MAX and ant)):
             continue
         try:
             r, ps = processar(lote, hoje, noticias, ant, log)
