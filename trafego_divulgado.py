@@ -1,7 +1,7 @@
 """Tráfego divulgado pela concessionária ao mercado x tráfego da agência reguladora (ANTT/ARTESP).
 
 Dados: trafego_divulgado/trafego_concessionarias.csv, gerado por scripts/coletar_trafego_concessionarias.py (workflow
-trafego_divulgado.yml) a partir do RI do grupo (hoje: Motiva, planilha "Movimentação Mensal").
+trafego_divulgado.yml) a partir do RI do grupo (Motiva: planilha "Movimentação Mensal"; Ecorodovias: comunicado mensal).
 
 Usado na aba "Operacional por SPE": (1) seletor da fonte do tráfego (agência ou concessionária) e (2) seção
 "Concessionária × agência" com a conciliação mês a mês, a decomposição da série da agência por componente e as notas
@@ -67,6 +67,11 @@ NOTAS_GERAIS = [
     "concessão, abertos em passeio e comercial; a página do RI diz que o tráfego é apresentado em 'eixos equivalentes'. "
     "Publicação no 7º dia útil do mês seguinte. A planilha de 2023 informa que a ViaOeste (cobrança em um só sentido) "
     "aparece com o tráfego duplicado no consolidado, para ficar comparável às praças bidirecionais.",
+    "**Concessionária (fato — 'Comunicado ao Mercado – Desempenho Operacional' da Ecorodovias):** veículos "
+    "equivalentes **pagantes** (mil) por concessão, só o total (sem leves × pesados); pesados convertidos por "
+    "multiplicador sobre o número de eixos, conforme cada contrato; resultados gerenciais e sujeitos a revisão. O "
+    "coletor lê o texto do PDF ou, quando o PDF é só imagem, faz OCR e confere cada linha com a variação impressa e com "
+    "o 'Total Comparável'.",
     "**Cálculo próprio — o que costuma separar as duas séries:** (1) pagantes × todas as passagens (a ANTT inclui "
     "isentos e evasões; a concessionária reporta o que é tarifado); (2) free flow com cobrança por distância: a agência "
     "conta a passagem com o multiplicador cheio, a concessionária tende a reportar algo mais próximo da receita; "
