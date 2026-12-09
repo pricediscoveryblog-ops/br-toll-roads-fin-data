@@ -1,6 +1,9 @@
 name: resultados-leiloes
 
-# Verifica, a partir do dia seguinte à data de cada leilão do pipeline (geo/pipeline_leiloes.csv) e do histórico
+# 1) Atualiza o cadastro do pipeline (geo/pipeline_leiloes.csv) pelas páginas da ANTT: projetos novos em Editais /
+#    Estudos em andamento / Processo Competitivo / Consulta Pública, mudança de status e data do leilão
+#    (scripts/atualizar_pipeline.py).
+# 2) Verifica, a partir do dia seguinte à data de cada leilão do pipeline (geo/pipeline_leiloes.csv) e do histórico
 # (geo/leiloes_historico.csv), se o leilão ocorreu: atas da ANTT (propostas de cada proponente, viva-voz, vencedor,
 # aporte) e notícias da B3. Grava geo/resultados_leiloes.csv, geo/resultados_propostas.csv e geo/resultados_log.json.
 # Lote com leilão realizado sai do pipeline no app e passa para a aba "Resultados dos leilões".
@@ -15,6 +18,7 @@ on:
   push:
     paths:
       - "scripts/coletar_resultados.py"
+      - "scripts/atualizar_pipeline.py"
       - "geo/pipeline_leiloes.csv"
       - "geo/leiloes_historico.csv"
       - ".github/workflows/resultados.yml"
@@ -40,6 +44,8 @@ jobs:
           python-version: "3.12"
       - name: Dependências
         run: pip install -q "pandas>=2.2" "pypdf>=4.2"
+      - name: Atualizar o pipeline (páginas da ANTT)
+        run: python scripts/atualizar_pipeline.py || echo "atualização do pipeline falhou; segue com o cadastro atual"
       - name: Coletar resultados
         run: python scripts/coletar_resultados.py ${{ (github.event_name == 'push' || github.event.inputs.forcar == 'true') && '--forcar' || '' }}
       - name: Commitar se mudou
@@ -48,13 +54,16 @@ jobs:
           git config user.email "resultados-bot@users.noreply.github.com"
           # outro run pode ter gravado os mesmos arquivos: guarda as saídas, alinha com o main e reaplica (sem rebase)
           mkdir -p /tmp/saida && cp geo/resultados_leiloes.csv geo/resultados_propostas.csv geo/resultados_log.json /tmp/saida/
+          cp geo/pipeline_leiloes.csv /tmp/saida/ 2>/dev/null || true
+          cp geo/pipeline_auto_log.json /tmp/saida/ 2>/dev/null || true
           for i in 1 2 3; do
             git fetch -q origin main && git reset -q --hard origin/main
             cp /tmp/saida/* geo/
-            git add geo/resultados_leiloes.csv geo/resultados_propostas.csv geo/resultados_log.json
-            # o log muda a cada execução: só commita se os resultados mudaram
-            if git diff --cached --quiet -- geo/resultados_leiloes.csv geo/resultados_propostas.csv; then echo "sem mudança"; exit 0; fi
-            git commit -q -m "resultados de leilões $(date -u +%Y-%m-%d)"
+            git add geo/resultados_leiloes.csv geo/resultados_propostas.csv geo/resultados_log.json geo/pipeline_leiloes.csv
+            if [ -f geo/pipeline_auto_log.json ]; then git add geo/pipeline_auto_log.json; fi
+            # os logs mudam a cada execução: só commita se resultados ou pipeline mudaram
+            if git diff --cached --quiet -- geo/resultados_leiloes.csv geo/resultados_propostas.csv geo/pipeline_leiloes.csv; then echo "sem mudança"; exit 0; fi
+            git commit -q -m "pipeline e resultados de leilões $(date -u +%Y-%m-%d)"
             git push -q origin HEAD:main && exit 0
             sleep 5
           done
