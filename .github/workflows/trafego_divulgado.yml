@@ -21,7 +21,7 @@ concurrency:
 jobs:
   coletar:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,7 +37,7 @@ jobs:
         run: |
           git config user.name "trafego-bot"
           git config user.email "trafego-bot@users.noreply.github.com"
-          git add trafego_divulgado/trafego_concessionarias.csv
+          git add trafego_divulgado/trafego_concessionarias.csv trafego_divulgado/trafego_concessionarias_trimestral.csv 2>/dev/null || git add trafego_divulgado/trafego_concessionarias.csv
           if git diff --cached --quiet; then echo "sem mudança"; exit 0; fi
           git commit -q -m "trafego: divulgado pelas concessionárias $(date -u +%Y-%m-%d)"
           for i in 1 2 3; do
