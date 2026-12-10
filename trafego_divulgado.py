@@ -20,6 +20,8 @@ import streamlit as st
 ARQ = Path(__file__).resolve().parent / "trafego_divulgado" / "trafego_concessionarias.csv"
 URL_RESERVA = ("https://raw.githubusercontent.com/pricediscoveryblog-ops/br-toll-roads-fin-data/main/"
                "trafego_divulgado/trafego_concessionarias.csv")
+ARQ_TRI = Path(__file__).resolve().parent / "trafego_divulgado" / "trafego_concessionarias_trimestral.csv"
+URL_RESERVA_TRI = URL_RESERVA.replace("trafego_concessionarias.csv", "trafego_concessionarias_trimestral.csv")
 PRACA_DIV = "Total divulgado pela concessionária"
 
 COMP_CONV = "Praças convencionais"
@@ -122,6 +124,128 @@ def como_trafego(op: str) -> pd.DataFrame:
         return pd.DataFrame()
     return pd.DataFrame({"id_concessao": op, "praca": PRACA_DIV, "mes": d.mes.values, "veic_eq": d.veic_eq.values,
                          "veic_total": np.nan, "veic_pesado": np.nan, "fonte": rotulo_fonte(op)})
+
+
+# ================================================================== leves x pesados (só com a fonte "concessionária")
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _ler_tri(versao: float) -> pd.DataFrame:
+    try:
+        d = pd.read_csv(ARQ_TRI if ARQ_TRI.exists() else URL_RESERVA_TRI, sep=";", dtype=str, keep_default_na=False)
+    except Exception:  # noqa: BLE001
+        return pd.DataFrame()
+    if d.empty or "trimestre" not in d:
+        return pd.DataFrame()
+    for c in ("veic_eq_leve", "veic_eq_pesado", "veic_eq"):
+        d[c] = pd.to_numeric(d[c], errors="coerce")
+    d["tri"] = pd.PeriodIndex(d.trimestre, freq="Q")
+    return d[d.veic_eq.notna() & (d.id_concessao != "")]
+
+
+def ler_tri() -> pd.DataFrame:
+    return _ler_tri(ARQ_TRI.stat().st_mtime if ARQ_TRI.exists() else 0.0)
+
+
+def _rot_tri(p) -> str:
+    return f"{p.quarter}T{str(p.year)[2:]}"
+
+
+def mix_concessionaria(op: str, freq: str) -> dict | None:
+    """Abertura leves x pesados (Ecorodovias, trimestral) ou passeio x comercial (Motiva, mensal) na frequência da
+    seção Volume. Devolve None se a SPE não tem abertura; {'msg': ...} se não há abertura nesta frequência."""
+    div = ler()
+    div = div[div.id_concessao == op] if not div.empty else div
+    if not div.empty and div.veic_eq_comercial.notna().any():              # Motiva: mensal, passeio x comercial
+        m = div.set_index("mes")[["veic_eq_passeio", "veic_eq_comercial"]].sort_index()
+        m.columns = ["leve", "pesado"]
+        m = m.reindex(pd.date_range(m.index.min(), m.index.max(), freq="MS"))
+        rot = ("Passeio", "Comercial")
+        fonte = "planilha 'Movimentação Mensal' do RI da Motiva (mensal)"
+        if freq == "Mensal":
+            v = m.dropna()
+        elif freq == "Trimestral":
+            q = m.groupby(m.index.to_period("Q")).agg(["sum", "count"])
+            ok = (q[("leve", "count")] == 3) & (q[("pesado", "count")] == 3)
+            v = pd.DataFrame({"leve": q[("leve", "sum")], "pesado": q[("pesado", "sum")]})[ok]
+            v.index = [_rot_tri(p) for p in v.index]
+        elif freq.startswith("Últimos 12"):
+            v = m.rolling(12, min_periods=12).sum().dropna()
+        else:
+            a = m.groupby(m.index.year).agg(["sum", "count"])
+            ok = (a[("leve", "count")] == 12) & (a[("pesado", "count")] == 12)
+            v = pd.DataFrame({"leve": a[("leve", "sum")], "pesado": a[("pesado", "sum")]})[ok]
+            v.index = [str(x) for x in v.index]
+        return {"v": v, "rot": rot, "fonte": fonte, "total_div": None, "x_data": freq in ("Mensal",) or
+                freq.startswith("Últimos 12")}
+    tri = ler_tri()
+    tri = tri[tri.id_concessao == op] if not tri.empty else tri
+    if tri.empty:
+        return None
+    rot = ("Leves", "Pesados")
+    fonte = "planilha 'Dados Operacionais e Financeiros' do RI da Ecorodovias (trimestral)"
+    if freq == "Mensal":
+        return {"msg": "A Ecorodovias só divulga a abertura entre leves e pesados por trimestre (planilha 'Dados "
+                       "Operacionais e Financeiros' do RI); o comunicado mensal traz só o total. Escolha Trimestral, "
+                       "Últimos 12 meses (LTM) ou Anual para ver a abertura."}
+    q = tri.set_index("tri")[["veic_eq_leve", "veic_eq_pesado"]].sort_index()
+    q.columns = ["leve", "pesado"]
+    q = q.reindex(pd.period_range(q.index.min(), q.index.max(), freq="Q"))
+    # total do comunicado mensal, na mesma frequência, para conferência
+    tot = div.set_index("mes").veic_eq.sort_index() if not div.empty else pd.Series(dtype=float)
+    tq = tot.groupby(tot.index.to_period("Q")).agg(["sum", "count"]) if len(tot) else pd.DataFrame(columns=["sum", "count"])
+    tq = tq[tq["count"] == 3]["sum"]
+    if freq == "Trimestral":
+        v = q.dropna()
+        td = tq.reindex(v.index)
+        v.index = td.index = [_rot_tri(p) for p in v.index]
+    elif freq.startswith("Últimos 12"):
+        v = q.rolling(4, min_periods=4).sum().dropna()
+        td = tq.reindex(q.index).rolling(4, min_periods=4).sum().reindex(v.index)
+        idx = [p.asfreq("M", "end").to_timestamp() for p in v.index]      # mês de fim do trimestre
+        v.index = td.index = idx
+    else:
+        n = q.notna().all(axis=1).groupby(q.index.year).sum()
+        v = q.groupby(q.index.year).sum()[n == 4]
+        ta = tq.groupby(tq.index.year).agg(["sum", "count"])
+        td = ta[ta["count"] == 4]["sum"].reindex(v.index)
+        v.index = td.index = [str(x) for x in v.index]
+    return {"v": v, "rot": rot, "fonte": fonte, "total_div": td, "x_data": freq.startswith("Últimos 12")}
+
+
+def legenda_mix(mx: dict, freq: str) -> str:
+    v, (r_l, r_p) = mx["v"], mx["rot"]
+    x, u = v.index[-1], v.iloc[-1]
+    per = f"{x:%m/%Y}" + (" (LTM)" if freq.startswith("Últimos 12") else "") if isinstance(x, pd.Timestamp) else str(x)
+    txt = (f"Fonte: {mx['fonte']}. Em veículos equivalentes os {r_p.lower()} entram multiplicados pelo número de eixos, "
+           f"por isso pesam mais aqui do que em número de veículos. Participação = {r_p.lower()} ÷ ({r_l.lower()} + "
+           f"{r_p.lower()}), cálculo próprio. Último período ({per}): {r_p.lower()} {_fmt_mi(u.pesado)}, "
+           f"{r_l.lower()} {_fmt_mi(u.leve)}, participação de {r_p.lower()} {_p(u.pesado / (u.leve + u.pesado))}.")
+    if mx.get("total_div") is not None:
+        txt += (" Marcador azul = soma do total do comunicado mensal da Ecorodovias no mesmo período, para conferir com "
+                "a planilha trimestral (as fontes podem diferir por revisões).")
+    return txt
+
+
+def figs_mix(mx: dict, freq: str) -> tuple[go.Figure, go.Figure]:
+    """(1) volume aberto por categoria (empilhado) e (2) participação da categoria pesada/comercial."""
+    v, (r_l, r_p) = mx["v"], mx["rot"]
+    cor = {"leve": "#2ca02c", "pesado": "#d62728"}
+    if freq.startswith("Últimos 12"):
+        f1 = go.Figure([go.Scatter(x=v.index, y=v[c], name=r, mode="lines", stackgroup="um", line=dict(width=0.5,
+                                   color=cor[c])) for c, r in (("pesado", r_p), ("leve", r_l))])
+    else:
+        f1 = go.Figure([go.Bar(x=v.index, y=v[c], name=r, marker_color=cor[c]) for c, r in (("pesado", r_p), ("leve", r_l))])
+        f1.update_layout(barmode="stack", bargap=0.1)
+    td = mx.get("total_div")
+    if td is not None and td.notna().any():
+        f1.add_trace(go.Scatter(x=td.index, y=td.values, name="Total do comunicado mensal (soma)", mode="markers",
+                                marker=dict(symbol="line-ew-open", size=14, color="#08306b", line=dict(width=2))))
+    sh = v.pesado / (v.leve + v.pesado)
+    f2 = go.Figure([go.Scatter(x=sh.index, y=sh, name=f"% {r_p.lower()} nos veíc. eq.", mode="lines+markers",
+                               line=dict(width=3, color=cor["pesado"]), hovertemplate="%{y:.1%}")])
+    for f in (f1, f2):
+        if not mx["x_data"]:
+            f.update_xaxes(type="category")
+    return f1, f2
 
 
 def _comp_praca(p: str) -> str:
