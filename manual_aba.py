@@ -135,14 +135,18 @@ tempo restante da concessão frente às demais do grupo.
 - **Tráfego — Crescimento**: medida LTM a/a, LTM base zero, mensal a/a ou m/m; opção **apenas mesmas praças**
   (neutraliza praça nova, desativada ou renomeada); comparação com o **PIB real**; **decomposição por praça**;
   comparação com medianas (grupo, região, UF, agência) e com uma **cesta de SPEs** escolhida; barra **Prazo analisado**.
-- **Fonte do tráfego** (só para SPEs cujo grupo divulga tráfego mensal por SPE ao mercado — Motiva e Ecorodovias): troca a série da
-  seção de tráfego entre a agência (ANTT/ARTESP, por praça) e a concessionária (RI, total da SPE em veículos
-  equivalentes, sem praças nem veículos físicos). O bloco financeiro e as abas de comparação seguem com a agência.
+- **Fonte do tráfego** (só para SPEs cujo grupo divulga tráfego por SPE ao mercado — Motiva, Ecorodovias e Triunfo
+  por mês; Arteris só por trimestre): troca a série da seção de tráfego entre a agência (ANTT/ARTESP, por praça) e a
+  concessionária (RI, total da SPE em veículos equivalentes, sem praças nem veículos físicos). Com a fonte da
+  concessionária aparece a **abertura por categoria** (leves × pesados ou passeio × comercial), na frequência que o
+  grupo divulga. Na Arteris, volume e crescimento seguem com a agência. O bloco financeiro e as abas de comparação
+  seguem com a agência.
 - **Concessionária × agência reguladora**: conciliação mês a mês das duas séries — agência decomposta em praças
   convencionais, free flow por pórtico e free flow por trecho (entrada × saída) na ANTT, ou pagantes × isentos/evasões
   na ARTESP —, razão concessionária ÷ agência (total, sem free flow por trecho, passeio e comercial), crescimento a/a
   nas duas fontes, aviso de mês provavelmente incompleto na agência, diagnóstico e notas metodológicas; tabela de
-  todas as SPEs com as duas séries.
+  todas as SPEs com as duas séries. Na Arteris a conciliação é trimestral (soma de três meses da agência × planilha do
+  RI), por total e por categoria, com marcação dos meses atípicos na base da agência.
 - **Financeiro (CVM)**: periodicidade anual ou LTM; painel de comparação (medianas e cesta) válido para todos os
   gráficos: receita e EBITDA ajustados, margens, receita e EBITDA por unidade (escolha **por veículo equivalente** ou
   **por km de rodovia**), crescimento contra
