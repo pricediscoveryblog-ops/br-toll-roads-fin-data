@@ -9,6 +9,11 @@ Grupos com tráfego mensal por SPE:
   vem da API do file manager do RI (MZIQ). Texto do PDF com pdfplumber; PDF só com imagem vai para OCR (pdftoppm +
   tesseract). Cada linha é conferida contra a variação % impressa; linha que não bate fica fora.
 
+- Ecorodovias (trimestral, leves x pesados): planilha "Dados Operacionais e Financeiros" da página "Fundamentos e
+  Planilhas" do RI, aba "Operational": veículos equivalentes (mil) por concessão em três blocos (total, Pesados, Leves),
+  por trimestre desde 1T98. Cada linha é conferida: pesados + leves = total (tolerância de 1 mil). Saída própria:
+  trafego_divulgado/trafego_concessionarias_trimestral.csv (uma linha por SPE x trimestre).
+
 Saída: trafego_divulgado/trafego_concessionarias.csv (sep ";"), uma linha por SPE x mês, em veículos equivalentes
 (unidades, não milhares). Quando o mesmo mês aparece em mais de um arquivo, vale a coluna do ano corrente do arquivo
 daquele ano; na falta dela, a coluna "ano anterior" do arquivo mais novo.
@@ -34,6 +39,7 @@ from openpyxl import load_workbook
 
 RAIZ = Path(__file__).resolve().parents[1]
 SAIDA = RAIZ / "trafego_divulgado" / "trafego_concessionarias.csv"
+SAIDA_TRI = RAIZ / "trafego_divulgado" / "trafego_concessionarias_trimestral.csv"
 UA = {"User-Agent": "Mozilla/5.0 (pricediscovery-coletor; +https://github.com/pricediscoveryblog-ops)"}
 
 MOTIVA_PAGINA = "https://ri.motiva.com.br/dados-e-movimentacao-nas-concessoes/"
@@ -362,8 +368,144 @@ def coletar_ecorodovias() -> pd.DataFrame:
     return d
 
 
+# ================================================================== Ecorodovias — trimestral (leves x pesados)
+ECO_FUNDAMENTOS = "https://ri.ecorodovias.com.br/informacoes-aos-investidores/fundamentos-e-planilhas/"
+# reserva, caso a página mude de formato (link lido em 09/12/2026; arquivo de 09/11/2026)
+ECO_PLANILHA_RESERVA = ("https://api.mziq.com/mzfilemanager/v2/d/7c109ecb-88c9-441f-91cb-66a8db417120/"
+                        "0620750a-7d52-1c98-f2ce-ff2a1387d2a7?origin=2")
+_TRI = re.compile(r"^([1-4])T(\d{2})$")
+
+
+def link_planilha_ecorodovias() -> str:
+    """URL da planilha 'Dados Operacionais e Financeiros' na página Fundamentos e Planilhas (reserva: link fixo)."""
+    try:
+        html = requests.get(ECO_FUNDAMENTOS, headers=UA, timeout=60).text
+        for m in re.finditer(r"Dados Operacionais e Financeiros", html, flags=re.I):
+            trecho = html[m.start(): m.start() + 3000]
+            h = re.search(r'href="(https://api\.mziq\.com/mzfilemanager/[^"]+)"', trecho)
+            if h:
+                return h.group(1).replace("&amp;", "&")
+    except Exception as e:  # noqa: BLE001
+        print(f"aviso: página Fundamentos e Planilhas da Ecorodovias indisponível ({e}); usando o link de reserva")
+    return ECO_PLANILHA_RESERVA
+
+
+def _bloco_eco(a) -> str | None:
+    n = _norm(a)
+    if n.startswith("pesados"):
+        return "pesado"
+    if n.startswith("leves"):
+        return "leve"
+    if n.startswith("trafego") and "equivalentes" in n:
+        return "total"
+    return None
+
+
+def ler_operacional_ecorodovias(rows: list[list]) -> tuple[pd.DataFrame, list[str]]:
+    """Aba 'Operational' (lista de linhas) -> uma linha por concessão x trimestre com pesados, leves e total (mil).
+
+    Blocos: linha de título ('Tráfego/Veículos Equivalentes', 'Pesados / Heavy', 'Leves / Light') com os rótulos dos
+    trimestres (1T98...3T26, com colunas anuais intercaladas), depois uma linha por concessão até 'Total'."""
+    vals: dict[tuple[str, str], dict[str, float]] = {}
+    nomes: dict[str, str] = {}
+    avisos = []
+    bloco, cols = None, {}
+    for r in rows:
+        if not r:
+            continue
+        a = r[0]
+        b = _bloco_eco(a)
+        if b and any(isinstance(x, str) and _TRI.match(x.strip()) for x in r[1:]):
+            bloco = b
+            cols = {}
+            for j, x in enumerate(r[1:], start=1):
+                m = _TRI.match(str(x).strip()) if x is not None else None
+                if m:
+                    ano = int(m.group(2))
+                    cols[j] = f"{1900 + ano if ano >= 90 else 2000 + ano}Q{m.group(1)}"
+            continue
+        if bloco is None or a is None:
+            continue
+        nome = re.sub(r"[¹²³⁴⁵\*]|\d+$", "", str(a)).strip()
+        if _norm(nome) == "total":
+            bloco = None
+            continue
+        if not nome or _norm(nome).startswith(("traffic", "contrato")) or not _norm(nome).startswith("eco"):
+            continue
+        for j, tri in cols.items():
+            v = r[j] if j < len(r) else None
+            if isinstance(v, (int, float)):
+                vals.setdefault((nome, tri), {})[bloco] = float(v)
+                nomes[nome] = nome
+    linhas = []
+    for (nome, tri), v in vals.items():
+        if not all(k in v for k in ("pesado", "leve", "total")) or v["total"] <= 0:
+            continue
+        if abs(v["pesado"] + v["leve"] - v["total"]) > 1:
+            avisos.append(f"{nome} {tri}: pesados + leves ({v['pesado'] + v['leve']:.0f}) <> total ({v['total']:.0f})")
+            continue
+        linhas.append({"nome_fonte": nome, "trimestre": tri, "veic_eq_leve": v["leve"] * 1000,
+                       "veic_eq_pesado": v["pesado"] * 1000, "veic_eq": v["total"] * 1000})
+    return pd.DataFrame(linhas), avisos
+
+
+def coletar_ecorodovias_trimestral() -> pd.DataFrame:
+    url = link_planilha_ecorodovias()
+    try:
+        r = requests.get(url, headers=UA, timeout=900)      # servidor lento: ~1,7 MB podem levar minutos
+        r.raise_for_status()
+        if not r.content.startswith(b"PK"):
+            print("Ecorodovias trimestral: arquivo não é xlsx")
+            return pd.DataFrame()
+        wb = load_workbook(io.BytesIO(r.content), data_only=True, read_only=True)
+        ws = next((w for w in wb.worksheets if _norm(w.title).startswith("operational")), wb.worksheets[0])
+        d, avisos = ler_operacional_ecorodovias([list(x) for x in ws.iter_rows(values_only=True)])
+    except Exception as e:  # noqa: BLE001
+        print(f"erro na planilha trimestral da Ecorodovias: {e}")
+        return pd.DataFrame()
+    for a in avisos:
+        print("fora (não confere):", a)
+    if d.empty:
+        return d
+    d["id_concessao"] = d.nome_fonte.map(lambda s: _id_eco(s) or "")
+    fora = sorted(set(d.loc[d.id_concessao == "", "nome_fonte"]))
+    if fora:
+        print("Ecorodovias trimestral — nomes não mapeados (fora):", ", ".join(fora))
+    d = d[d.id_concessao != ""].copy()
+    d["grupo"] = "Ecorodovias"
+    d["fonte"] = "Ecorodovias RI — Dados Operacionais e Financeiros (planilha trimestral)"
+    d["url"] = url
+    d["obs"] = "Veículos equivalentes pagantes; pesados convertidos por eixo conforme cada contrato"
+    print(f"Ecorodovias trimestral: {len(d)} linhas, {d.id_concessao.nunique()} SPEs, até {d.trimestre.max()}")
+    return d
+
+
+def gravar_trimestral(d: pd.DataFrame) -> None:
+    if d.empty:
+        print("trimestral: nada coletado — arquivo anterior mantido")
+        return
+    cols = ["id_concessao", "nome_fonte", "grupo", "trimestre", "veic_eq_leve", "veic_eq_pesado", "veic_eq", "fonte",
+            "url", "obs", "coletado_em"]
+    d = d.assign(coletado_em=dt.date.today().isoformat())[cols].sort_values(["id_concessao", "trimestre"])
+    if SAIDA_TRI.exists():
+        ant = pd.read_csv(SAIDA_TRI, sep=";", dtype=str, keep_default_na=False)
+        if list(ant.columns) == cols:
+            ant = ant[~(ant.id_concessao + ant.trimestre).isin(set(d.id_concessao + d.trimestre))]
+            if len(ant):
+                d = pd.concat([d.astype(str), ant], ignore_index=True).sort_values(["id_concessao", "trimestre"])
+            def _base(x: pd.DataFrame) -> pd.DataFrame:
+                x = pd.read_csv(io.StringIO(x.to_csv(sep=";", index=False, float_format="%.1f")), sep=";")
+                return x.drop(columns="coletado_em").sort_values(["id_concessao", "trimestre"]).reset_index(drop=True)
+            if _base(pd.read_csv(SAIDA_TRI, sep=";")).equals(_base(d)):
+                print("trimestral: sem mudança")
+                return
+    SAIDA_TRI.parent.mkdir(parents=True, exist_ok=True)
+    d.to_csv(SAIDA_TRI, sep=";", index=False, float_format="%.1f")
+    print(f"gravado {SAIDA_TRI} ({len(d)} linhas)")
+
 
 def main() -> int:
+    gravar_trimestral(coletar_ecorodovias_trimestral())
     partes = [p for p in (coletar_motiva(), coletar_ecorodovias()) if len(p)]
     d = pd.concat(partes, ignore_index=True) if partes else pd.DataFrame()
     if d.empty:
