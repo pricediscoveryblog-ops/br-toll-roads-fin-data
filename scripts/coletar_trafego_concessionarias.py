@@ -569,8 +569,7 @@ def ler_planilha_triunfo(rows: list[list]) -> tuple[pd.DataFrame, list[str]]:
             cur = None
             continue
         if a.startswith(("energia", "portos", "viracopos", "variacao")):
-            bloco = None
-            continue
+            break                       # fim dos volumes de rodovias; depois vêm outros negócios e as variações %
         if bloco is None or not meses:
             continue
         if a in TRIUNFO_IDS:
@@ -596,7 +595,7 @@ def ler_planilha_triunfo(rows: list[list]) -> tuple[pd.DataFrame, list[str]]:
         p = pas.get((spe, m), {})
         leve = pesado = None
         if all(k in p for k in ("total", "leve", "pesado")) and p["total"] > 0:
-            if abs(p["leve"] + p["pesado"] - p["total"]) <= 1:
+            if abs(p["leve"] + p["pesado"] - p["total"]) <= 1 and min(p["leve"], p["pesado"]) >= 0:
                 leve, pesado = p["leve"] * 1000, p["pesado"] * 1000
             else:
                 avisos.append(f"{spe} {m}: passantes leve + pesado <> total (abertura fora)")
