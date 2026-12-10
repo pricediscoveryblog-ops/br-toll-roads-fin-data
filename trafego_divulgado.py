@@ -510,13 +510,164 @@ def secao_comparativo(op: str, nome: str, e_antt: pd.DataFrame, a_artesp: pd.Dat
         baixar_botao(out, f"conciliacao_trafego_{op}")
 
 
+def conciliar_tri(comp: pd.DataFrame, tri: pd.DataFrame) -> pd.DataFrame:
+    """Tabela trimestral: agência (soma de 3 meses completos; último mês provavelmente incompleto fora) x concessionária
+    (planilha trimestral), no total e por categoria, com razões (cálculo próprio)."""
+    base = comp[comp.componente != COMP_ISENTO]
+    m = base.groupby("mes").veic_eq.sum().sort_index()
+    pc = base[base.categoria != "Total"].pivot_table(index="mes", columns="categoria", values="veic_eq", aggfunc="sum")
+    if _parcial(m):
+        m, pc = m.iloc[:-1], pc[pc.index < m.index[-1]]
+    m = m.reindex(pd.date_range(m.index.min(), m.index.max(), freq="MS"))
+    per = m.index.to_period("Q")
+    q = pd.DataFrame({"agencia": m.groupby(per).sum(min_count=3), "n": m.groupby(per).count()})
+    for c in ("Passeio", "Comercial"):
+        if c in pc:
+            x = pc[c].reindex(m.index)
+            q[f"agencia_{c.lower()}"] = x.groupby(per).sum(min_count=3)
+    q = q[q.n == 3].drop(columns="n")
+    d = tri.set_index("tri")[["veic_eq", "veic_eq_leve", "veic_eq_pesado"]].rename(
+        columns={"veic_eq": "concessionaria", "veic_eq_leve": "concessionaria_leves",
+                 "veic_eq_pesado": "concessionaria_pesados"})
+    t = q.join(d, how="outer").sort_index()
+    t = t.reindex(pd.period_range(t.index.min(), t.index.max(), freq="Q"))
+    t["razao"] = t.concessionaria / t.agencia
+    if "agencia_passeio" in t:
+        t["razao_leves"] = t.concessionaria_leves / t.agencia_passeio
+    if "agencia_comercial" in t:
+        t["razao_pesados"] = t.concessionaria_pesados / t.agencia_comercial
+    return t
+
+
+def meses_atipicos(comp: pd.DataFrame, lim=(0.7, 1.4)) -> pd.Series:
+    """Meses da agência fora de 70%–140% da mediana móvel de 13 meses (centrada): prováveis falhas, atrasos ou
+    lançamentos no mês errado na base da agência (heurística própria). Devolve a razão mês ÷ mediana."""
+    m = comp[comp.componente != COMP_ISENTO].groupby("mes").veic_eq.sum().sort_index()
+    if len(m) < 7:
+        return pd.Series(dtype=float)
+    med = m.rolling(13, center=True, min_periods=5).median()
+    r = m / med
+    return r[(r < lim[0]) | (r > lim[1])]
+
+
+def _ltm_tri(c: pd.DataFrame) -> dict:
+    """LTM (4 trimestres consecutivos com as duas séries) e crescimento a/a nas duas fontes."""
+    out = {"ult": c.index[-1] if len(c) else None}
+    j = c.tail(4)
+    if len(j) == 4 and (j.index[-1] - j.index[0]).n == 3:
+        out["ag"], out["cs"] = j.agencia.sum(), j.concessionaria.sum()
+        ant = c[(c.index <= j.index[0] - 1) & (c.index >= j.index[0] - 4)]
+        if len(ant) == 4:
+            out["cr_ag"] = out["ag"] / ant.agencia.sum() - 1
+            out["cr_cs"] = out["cs"] / ant.concessionaria.sum() - 1
+    return out
+
+
+def secao_comparativo_tri(op: str, nome: str, e_antt: pd.DataFrame, a_artesp: pd.DataFrame, layout,
+                          baixar_botao) -> None:
+    """Concessionária (só planilha trimestral, ex.: Arteris) x agência, por trimestre."""
+    tri = ler_tri()
+    tri = tri[tri.id_concessao == op] if not tri.empty else tri
+    comp = componentes_agencia(op, e_antt, a_artesp)
+    st.markdown("#### Concessionária × agência reguladora (trimestral)")
+    if tri.empty or comp.empty:
+        st.info("Sem as duas séries (concessionária e agência) para esta SPE.")
+        return
+    ag, grupo = comp.agencia.iloc[0], tri.grupo.iloc[0]
+    t = conciliar_tri(comp, tri)
+    st.caption(f"A {grupo} divulga o tráfego por SPE só por trimestre. Conciliação trimestre a trimestre entre a planilha "
+               f"do RI da {grupo} e a soma dos três meses na base da {ag} (série usada no restante do app; só trimestres "
+               "com os três meses, e o último mês fica fora se parecer incompleto). Razão = concessionária ÷ agência "
+               "(cálculo próprio).")
+    c = t.dropna(subset=["agencia", "concessionaria"])
+    if c.empty:
+        st.info("Sem trimestres em comum entre as duas fontes.")
+        return
+    k = _ltm_tri(c)
+    rot = _rot_tri(k["ult"])
+    cols = st.columns(5)
+    cols[0].metric(f"LTM {ag} até {rot}", _fmt_mi(k.get("ag", np.nan)))
+    cols[1].metric("LTM concessionária", _fmt_mi(k.get("cs", np.nan)))
+    cols[2].metric("Concessionária ÷ agência (LTM)", _p(k.get("cs", np.nan) / k.get("ag", np.nan)))
+    cols[3].metric(f"Crescimento LTM a/a — {ag}", _fmt_pct(k.get("cr_ag", np.nan)))
+    cols[4].metric("Crescimento LTM a/a — concessionária", _fmt_pct(k.get("cr_cs", np.nan)),
+                   help="Mesma janela de 4 trimestres nas duas fontes (só trimestres com as duas séries).")
+
+    per = st.radio("Período", ["Últimos 12 trimestres", "Tudo"], horizontal=True, key=f"cmp_tri_per_{op}")
+    tv = t if per == "Tudo" else t[t.index > t.index.max() - 12]
+    tv = tv.dropna(subset=["agencia", "concessionaria"], how="all")
+    x = [_rot_tri(p) for p in tv.index]
+    c1, c2 = st.columns(2)
+    fig = go.Figure([go.Bar(x=x, y=tv.agencia, name=f"{ag} (soma do trimestre)", marker_color="#9ecae1")])
+    fig.add_trace(go.Scatter(x=x, y=tv.concessionaria, name=f"Concessionária ({grupo}, RI)", mode="lines+markers",
+                             line=dict(width=3, color="#08306b")))
+    fig.update_xaxes(type="category")
+    c1.plotly_chart(layout(fig, f"Veíc. equivalentes por trimestre: {ag} × concessionária", h=420), width="stretch")
+    fig = go.Figure([go.Scatter(x=x, y=tv.razao, name=f"Total ÷ {ag}", mode="lines+markers", line=dict(width=3))])
+    for cc, nm, cor in (("razao_pesados", f"Pesados ÷ comercial {ag}", "#d62728"),
+                        ("razao_leves", f"Leves ÷ passeio {ag}", "#2ca02c")):
+        if cc in tv and tv[cc].notna().any():
+            fig.add_trace(go.Scatter(x=x, y=tv[cc], name=nm, mode="lines", line=dict(width=1.5, color=cor)))
+    fig.add_hline(y=1, line_dash="dot", line_color="gray")
+    fig.update_xaxes(type="category")
+    c2.plotly_chart(layout(fig, "Concessionária ÷ agência (1 = mesmo número)", h=420, pct=True), width="stretch")
+
+    yoy = pd.DataFrame({ag: t.agencia / t.agencia.shift(4) - 1,
+                        "Concessionária": t.concessionaria / t.concessionaria.shift(4) - 1}).loc[tv.index].dropna(how="all")
+    if len(yoy):
+        fig = go.Figure([go.Scatter(x=[_rot_tri(p) for p in yoy.index], y=yoy[cc], name=cc, mode="lines+markers",
+                                    line=dict(width=3 if cc == "Concessionária" else 2)) for cc in yoy.columns])
+        fig.add_hline(y=0, line_color="gray")
+        fig.update_xaxes(type="category")
+        st.plotly_chart(layout(fig, "Crescimento a/a por trimestre (mesmo trimestre do ano anterior) — as duas fontes",
+                               h=360, pct=True), width="stretch")
+
+    r8 = c.razao.tail(8)
+    diag = [f"Últimos {len(r8)} trimestres com as duas séries: concessionária = {_p(r8.min())} a {_p(r8.max())} da {ag} "
+            f"(mediana {_p(r8.median())})."]
+    for cc, nm in (("razao_pesados", "pesados ÷ comercial"), ("razao_leves", "leves ÷ passeio")):
+        if cc in c and c[cc].notna().any():
+            rr = c[cc].dropna().tail(8)
+            diag.append(f"{nm.capitalize()} da {ag}: {_p(rr.min())} a {_p(rr.max())} (mediana {_p(rr.median())}).")
+    atip = meses_atipicos(comp)
+    atip = atip[atip.index >= (c.index[0].to_timestamp() if len(c) else atip.index.min())]
+    if len(atip):
+        diag.append(f"Meses atípicos na base da {ag} (fora de 70%–140% da mediana móvel de 13 meses): "
+                    + ", ".join(f"{i:%m/%Y} ({_p(v, 0)})" for i, v in atip.items())
+                    + ". Os trimestres que contêm esses meses tendem a distorcer a razão: o mais provável é falha ou "
+                      "lançamento no mês errado na base da agência, não diferença de metodologia.")
+        q_at = sorted({_rot_tri(pd.Period(i, "Q")) for i in atip.index})
+        ok = c[~c.index.isin([pd.Period(i, "Q") for i in atip.index])].razao.tail(8)
+        if len(ok):
+            diag.append(f"Sem esses trimestres ({', '.join(q_at)}), os últimos {len(ok)} trimestres ficam entre "
+                        f"{_p(ok.min())} e {_p(ok.max())} da {ag} (mediana {_p(ok.median())}).")
+    if ag == "ARTESP":
+        diag.append("A ARTESP não abre por categoria nos dados usados pelo app: só a razão do total.")
+    st.markdown("**Diagnóstico (cálculo próprio):**\n" + "\n".join(f"- {d}" for d in diag))
+
+    with st.expander("Notas metodológicas: por que as duas séries diferem"):
+        for nt in NOTAS_SPE.get(op, []) + NOTAS_GERAIS:
+            st.markdown(f"- {nt}")
+        st.caption(f"Fonte da concessionária: {tri.fonte.iloc[0]} (última coleta {tri.coletado_em.max()}); "
+                   f"arquivo: {tri.url.iloc[-1]}")
+    with st.expander("Tabela trimestral da conciliação"):
+        out = t.drop(columns=[cc for cc in t.columns if t[cc].isna().all()]).copy()
+        out.insert(0, "trimestre", [_rot_tri(p) for p in out.index])
+        out = out.reset_index(drop=True)
+        st.dataframe(out, hide_index=True, width="stretch",
+                     column_config={**{cc: st.column_config.NumberColumn(format="percent") for cc in out
+                                       if cc.startswith("razao")},
+                                    **{cc: st.column_config.NumberColumn(format="%.0f") for cc in out
+                                       if not cc.startswith("razao") and cc != "trimestre"}})
+        baixar_botao(out, f"conciliacao_trafego_trimestral_{op}")
+
+
 def resumo_todas(e_antt: pd.DataFrame, a_artesp: pd.DataFrame, nomes: dict) -> pd.DataFrame:
-    """Uma linha por SPE com série da concessionária: LTM nas duas fontes e razão (cálculo próprio)."""
+    """Uma linha por SPE com série da concessionária: LTM nas duas fontes e razão (cálculo próprio). SPEs só com
+    planilha trimestral (Arteris) entram com LTM de 4 trimestres e razões dos últimos 8 trimestres."""
     d = ler()
-    if d.empty:
-        return pd.DataFrame()
     linhas = []
-    for op in sorted(d.id_concessao.unique()):
+    for op in sorted(d.id_concessao.unique()) if not d.empty else []:
         comp = componentes_agencia(op, e_antt, a_artesp)
         if comp.empty:
             continue
@@ -535,5 +686,23 @@ def resumo_todas(e_antt: pd.DataFrame, a_artesp: pd.DataFrame, nomes: dict) -> p
                        "LTM concessionária": j.concessionaria.sum() if ok12 else np.nan,
                        "Concessionária ÷ agência (LTM)": j.concessionaria.sum() / j.agencia.sum() if ok12 else np.nan,
                        "Razão mín. 24m": c.razao.tail(24).min(), "Razão máx. 24m": c.razao.tail(24).max(),
-                       "Free flow por trecho na agência": bool(COMP_FF_TRECHO in t and t[COMP_FF_TRECHO].fillna(0).sum() > 0)})
+                       "Free flow por trecho na agência": bool(COMP_FF_TRECHO in t and t[COMP_FF_TRECHO].fillna(0).sum() > 0),
+                       "Base": "mensal"})
+    tq = ler_tri()
+    for op in sorted(set(tq.id_concessao) - set(d.id_concessao)) if not tq.empty else []:
+        comp = componentes_agencia(op, e_antt, a_artesp)
+        if comp.empty:
+            continue
+        t = conciliar_tri(comp, tq[tq.id_concessao == op])
+        c = t.dropna(subset=["agencia", "concessionaria"])
+        if len(c) < 4:
+            continue
+        k = _ltm_tri(c)
+        linhas.append({"SPE": nomes.get(op, op), "id": op, "Agência": comp.agencia.iloc[0],
+                       "Último mês comum": k["ult"].asfreq("M", "end").to_timestamp(),
+                       "LTM agência": k.get("ag", np.nan), "LTM concessionária": k.get("cs", np.nan),
+                       "Concessionária ÷ agência (LTM)": k.get("cs", np.nan) / k.get("ag", np.nan),
+                       "Razão mín. 24m": c.razao.tail(8).min(), "Razão máx. 24m": c.razao.tail(8).max(),
+                       "Free flow por trecho na agência": bool((comp.componente == COMP_FF_TRECHO).any()),
+                       "Base": "trimestral"})
     return pd.DataFrame(linhas)
