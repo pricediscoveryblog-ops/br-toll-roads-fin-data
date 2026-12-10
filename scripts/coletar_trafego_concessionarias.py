@@ -14,6 +14,14 @@ Grupos com tráfego mensal por SPE:
   por trimestre desde 1T98. Cada linha é conferida: pesados + leves = total (tolerância de 1 mil). Saída própria:
   trafego_divulgado/trafego_concessionarias_trimestral.csv (uma linha por SPE x trimestre).
 
+- Triunfo (mensal): planilha "Dados Operacionais" da home do RI, aba "Month": veículos equivalentes pagantes (mil) por
+  concessão e, num segundo bloco, passantes abertos em veículo pesado e leve, desde 1997. O total gravado é o pagante; a
+  abertura leves x pesados é a dos passantes (base diferente do total). Conferência: pesado + leve = passantes.
+- Arteris (trimestral): planilha "Dados Operacionais e Financeiros" (Fundamentos e Planilhas do RI; link pela API do
+  file manager, categoria "fundamentos_planilhas"), aba "Operacional": veículos equivalentes (mil) por concessão e a
+  participação % de pesados e leves, desde 1T16. Leves e pesados = total x participação (cálculo próprio). Conferência:
+  pesados + leves = 100%. Vai para o CSV trimestral, junto com a Ecorodovias.
+
 Saída: trafego_divulgado/trafego_concessionarias.csv (sep ";"), uma linha por SPE x mês, em veículos equivalentes
 (unidades, não milhares). Quando o mesmo mês aparece em mais de um arquivo, vale a coluna do ano corrente do arquivo
 daquele ano; na falta dela, a coluna "ano anterior" do arquivo mais novo.
@@ -510,9 +518,235 @@ def gravar_trimestral(d: pd.DataFrame) -> None:
     print(f"gravado {SAIDA_TRI} ({len(d)} linhas)")
 
 
+# ================================================================== Triunfo — mensal (pagantes; passantes leves x pesados)
+TRIUNFO_HOME = "https://www.triunfo.com/"
+# reserva (link lido em 09/12/2026)
+TRIUNFO_RESERVA = ("https://apicatalog.mziq.com/filemanager/v2/d/c544de26-0715-4600-99da-fca65b96d961/"
+                   "befc5c2f-4637-1685-6efd-2fe5936c9149?origin=2")
+TRIUNFO_IDS = {"concebra": "F-CONCEBRA", "concer": "F-CONCER", "concepa": "F-CONCEPA", "transbrasiliana": "F-TBRA"}
+
+
+def link_triunfo() -> str:
+    """URL da planilha 'Dados Operacionais' na home do RI da Triunfo (o link vem antes do texto, dentro do <a>)."""
+    try:
+        html = requests.get(TRIUNFO_HOME, headers=UA, timeout=60).text
+        i = html.find("Dados Operacionais")
+        if i > 0:
+            hrefs = re.findall(r'href="(https://(?:apicatalog|api)\.mziq\.com/[^"]+)"', html[max(0, i - 1500): i])
+            if hrefs:
+                return hrefs[-1].replace("&amp;", "&")
+    except Exception as e:  # noqa: BLE001
+        print(f"aviso: home do RI da Triunfo indisponível ({e}); usando o link de reserva")
+    return TRIUNFO_RESERVA
+
+
+def _mes_excel(v) -> str | None:
+    """Cabeçalho de mês da planilha (data ou número serial do Excel) -> 'AAAA-MM-01'."""
+    if isinstance(v, (dt.datetime, dt.date)):
+        return f"{v.year}-{v.month:02d}-01"
+    if isinstance(v, (int, float)) and 20000 < v < 80000:
+        d = dt.date(1899, 12, 30) + dt.timedelta(days=int(v))
+        return f"{d.year}-{d.month:02d}-01"
+    return None
+
+
+def ler_planilha_triunfo(rows: list[list]) -> tuple[pd.DataFrame, list[str]]:
+    """Aba 'Month' -> uma linha por concessão x mês: pagantes (total) e passantes leves/pesados (mil -> unidades)."""
+    meses, bloco, cur = {}, None, None
+    pag, pas = {}, {}
+    for r in rows:
+        if not r:
+            continue
+        a = _norm(r[0])
+        if a == "empresa":
+            meses = {j: m for j, v in enumerate(r) if j > 0 and (m := _mes_excel(v))}
+            if len(set(meses.values())) < len(meses):
+                print("Triunfo — aviso: mês repetido no cabeçalho (vale a coluna mais à direita)")
+            continue
+        if a.startswith("rodovias"):
+            bloco = ("pag" if a == "rodoviasveiculosequivalentespagantes" else
+                     "pas" if a == "rodoviasveiculosequivalentespassantes" else None)
+            cur = None
+            continue
+        if a.startswith(("energia", "portos", "viracopos", "variacao")):
+            bloco = None
+            continue
+        if bloco is None or not meses:
+            continue
+        if a in TRIUNFO_IDS:
+            cur = a
+            alvo = pag if bloco == "pag" else pas
+            for j, m in meses.items():
+                v = r[j] if j < len(r) else None
+                if isinstance(v, (int, float)):
+                    alvo.setdefault((cur, m), {})["total"] = float(v)
+            continue
+        if a not in ("veiculopesado", "veiculoleve"):
+            cur = None                                   # concessão fora do cadastro (ex.: Econorte)
+            continue
+        if bloco == "pas" and cur:
+            for j, m in meses.items():
+                v = r[j] if j < len(r) else None
+                if isinstance(v, (int, float)):
+                    pas.setdefault((cur, m), {})["pesado" if a == "veiculopesado" else "leve"] = float(v)
+    linhas, avisos = [], []
+    for (spe, m), v in pag.items():
+        if v.get("total", 0) <= 0:
+            continue
+        p = pas.get((spe, m), {})
+        leve = pesado = None
+        if all(k in p for k in ("total", "leve", "pesado")) and p["total"] > 0:
+            if abs(p["leve"] + p["pesado"] - p["total"]) <= 1:
+                leve, pesado = p["leve"] * 1000, p["pesado"] * 1000
+            else:
+                avisos.append(f"{spe} {m}: passantes leve + pesado <> total (abertura fora)")
+        linhas.append({"nome_fonte": spe.capitalize(), "id_concessao": TRIUNFO_IDS[spe], "mes": m,
+                       "veic_eq_passeio": leve, "veic_eq_comercial": pesado, "veic_eq": v["total"] * 1000})
+    return pd.DataFrame(linhas), avisos
+
+
+def coletar_triunfo() -> pd.DataFrame:
+    url = link_triunfo()
+    try:
+        r = requests.get(url, headers=UA, timeout=600)
+        r.raise_for_status()
+        if not r.content.startswith(b"PK"):
+            print("Triunfo: arquivo não é xlsx")
+            return pd.DataFrame()
+        wb = load_workbook(io.BytesIO(r.content), data_only=True, read_only=True)
+        ws = next((w for w in wb.worksheets if _norm(w.title) == "month"), None)
+        if ws is None:
+            print("Triunfo: aba 'Month' não encontrada")
+            return pd.DataFrame()
+        d, avisos = ler_planilha_triunfo([list(x) for x in ws.iter_rows(values_only=True)])
+    except Exception as e:  # noqa: BLE001
+        print(f"erro na planilha da Triunfo: {e}")
+        return pd.DataFrame()
+    for a in avisos[:20]:
+        print("Triunfo — fora:", a)
+    if d.empty:
+        return d
+    d["grupo"] = "Triunfo"
+    d["fonte"] = "Triunfo RI — Dados Operacionais (planilha mensal)"
+    d["coluna"] = ""
+    d["ano_arquivo"] = ""
+    d["url"] = url
+    d["obs"] = ("Total = veículos equivalentes pagantes; leves e pesados = veículos equivalentes passantes (base "
+                "diferente do total)")
+    print(f"Triunfo: {len(d)} linhas, {d.id_concessao.nunique()} SPEs, até {d.mes.max()}")
+    return d
+
+
+# ================================================================== Arteris — trimestral (total x % pesados/leves)
+ARTERIS_EMPRESA = "40bb053e-2412-4a1c-b417-f9bb9cd532d6"
+ARTERIS_RESERVA = ("https://api.mziq.com/mzfilemanager/v2/d/40bb053e-2412-4a1c-b417-f9bb9cd532d6/"
+                   "f0c6e06b-3424-3fd8-df3e-89f6c502335c?origin=2")      # arquivo de 01/12/2026
+ARTERIS_IDS = {"fluminense": "F-AFL", "litoralsul": "F-ALS", "planaltosul": "F-APS", "regisbittencourt": "F-ARB",
+               "fernaodias": "F-AFD", "intervias": "S-L06", "viapaulista": "S-L29"}
+
+
+def link_arteris() -> str:
+    """Planilha mais recente da categoria 'fundamentos_planilhas' no file manager do RI da Arteris."""
+    api = f"https://apicatalog.mziq.com/filemanager/company/{ARTERIS_EMPRESA}/filter/categories/year/meta"
+    docs = []
+    for ano in (dt.date.today().year, dt.date.today().year - 1):
+        try:
+            r = requests.post(api, json={"year": str(ano), "categories": ["fundamentos_planilhas"], "language": "pt_BR",
+                                         "published": True}, headers=UA, timeout=60)
+            dados = r.json().get("data") or []
+            dados = dados.get("document_metas", dados) if isinstance(dados, dict) else dados
+            docs += [d for d in dados if "operaciona" in _norm(d.get("file_title", ""))]
+        except Exception as e:  # noqa: BLE001
+            print(f"aviso: lista de planilhas da Arteris {ano} indisponível ({e})")
+    docs = [d for d in docs if d.get("file_url") or d.get("permalink")]
+    if docs:
+        d = max(docs, key=lambda x: x.get("file_date") or "")
+        return d.get("file_url") or d.get("permalink")
+    return ARTERIS_RESERVA
+
+
+def ler_operacional_arteris(rows: list[list]) -> tuple[pd.DataFrame, list[str]]:
+    """Aba 'Operacional' -> concessão x trimestre: total (mil) e participação de pesados/leves -> volumes."""
+    tot, shr = {}, {}
+    bloco, cols, cur = None, {}, None
+    for r in rows:
+        if not r:
+            continue
+        a = _norm(r[0])
+        rot = [(j, _TRI.match(str(x).strip())) for j, x in enumerate(r) if j > 0 and isinstance(x, str)]
+        rot = {j: m for j, m in rot if m}
+        if rot and (a.startswith("veiculosequivalentes") or a.startswith("composicaotrafego")):
+            bloco = "tot" if a.startswith("veiculosequivalentes") else "shr"
+            cols = {j: f"{2000 + int(m.group(2))}Q{m.group(1)}" for j, m in rot.items()}
+            cur = None
+            continue
+        if a.startswith(("tarifamedia", "averagetariff")):
+            bloco = None
+            continue
+        if bloco is None or not a:
+            continue
+        if a in ARTERIS_IDS:
+            cur = a
+            if bloco == "tot":
+                for j, tri in cols.items():
+                    v = r[j] if j < len(r) else None
+                    if isinstance(v, (int, float)):
+                        tot[(a, tri)] = float(v)
+            continue
+        if bloco == "shr" and cur and a in ("pesados", "leves"):
+            for j, tri in cols.items():
+                v = r[j] if j < len(r) else None
+                if isinstance(v, (int, float)):
+                    shr.setdefault((cur, tri), {})[a] = float(v)
+        elif bloco == "shr" and a not in ("pesados", "leves"):
+            cur = None                                   # concessão fora do cadastro ou subtotal
+    linhas, avisos = [], []
+    for (spe, tri), t in tot.items():
+        s = shr.get((spe, tri), {})
+        if t <= 0 or not all(k in s for k in ("pesados", "leves")):
+            continue
+        if abs(s["pesados"] + s["leves"] - 1) > 0.01 or min(s["pesados"], s["leves"]) < 0:
+            avisos.append(f"{spe} {tri}: pesados + leves = {s['pesados'] + s['leves']:.3f}")
+            continue
+        linhas.append({"nome_fonte": spe, "id_concessao": ARTERIS_IDS[spe], "trimestre": tri,
+                       "veic_eq_leve": t * s["leves"] * 1000, "veic_eq_pesado": t * s["pesados"] * 1000,
+                       "veic_eq": t * 1000})
+    return pd.DataFrame(linhas), avisos
+
+
+def coletar_arteris_trimestral() -> pd.DataFrame:
+    url = link_arteris()
+    try:
+        r = requests.get(url, headers=UA, timeout=900)
+        r.raise_for_status()
+        if not r.content.startswith(b"PK"):
+            print("Arteris: arquivo não é xlsx")
+            return pd.DataFrame()
+        wb = load_workbook(io.BytesIO(r.content), data_only=True, read_only=True)
+        ws = next((w for w in wb.worksheets if _norm(w.title).startswith("operacional")), None)
+        if ws is None:
+            print("Arteris: aba 'Operacional' não encontrada")
+            return pd.DataFrame()
+        d, avisos = ler_operacional_arteris([list(x) for x in ws.iter_rows(values_only=True)])
+    except Exception as e:  # noqa: BLE001
+        print(f"erro na planilha da Arteris: {e}")
+        return pd.DataFrame()
+    for a in avisos:
+        print("Arteris — fora:", a)
+    if d.empty:
+        return d
+    d["grupo"] = "Arteris"
+    d["fonte"] = "Arteris RI — Dados Operacionais e Financeiros (planilha trimestral)"
+    d["url"] = url
+    d["obs"] = "Leves e pesados = total x participação % divulgada (cálculo próprio)"
+    print(f"Arteris trimestral: {len(d)} linhas, {d.id_concessao.nunique()} SPEs, até {d.trimestre.max()}")
+    return d
+
+
 def main() -> int:
-    gravar_trimestral(coletar_ecorodovias_trimestral())
-    partes = [p for p in (coletar_motiva(), coletar_ecorodovias()) if len(p)]
+    tri = [p for p in (coletar_ecorodovias_trimestral(), coletar_arteris_trimestral()) if len(p)]
+    gravar_trimestral(pd.concat(tri, ignore_index=True) if tri else pd.DataFrame())
+    partes = [p for p in (coletar_motiva(), coletar_ecorodovias(), coletar_triunfo()) if len(p)]
     d = pd.concat(partes, ignore_index=True) if partes else pd.DataFrame()
     if d.empty:
         print("nada coletado — arquivo anterior mantido")
