@@ -260,6 +260,31 @@ def mix_concessionaria(op: str, freq: str) -> dict | None:
             "x_data": freq.startswith("Últimos 12")}
 
 
+def mix_agencia(op: str, freq: str, e_antt: pd.DataFrame, ate=None) -> dict | None:
+    """Abertura leves (passeio + moto) x pesados (comercial) em veículos equivalentes pela base da ANTT, na frequência
+    da seção Volume (mesmo formato de mix_concessionaria). None se a SPE não está na base da ANTT."""
+    if e_antt is None or e_antt.empty or op not in set(e_antt.id_concessao):
+        return None
+    e = e_antt[e_antt.id_concessao == op]
+    if ate is not None:
+        e = e[pd.to_datetime(e.mes) <= pd.Timestamp(ate)]
+    if e.empty:
+        return None
+    pes = e.tipo_veiculo.str.upper().str.startswith("COMERCIAL")
+    m = pd.DataFrame({"pesado": e[pes].groupby("mes").veic_eq.sum(), "leve": e[~pes].groupby("mes").veic_eq.sum()})
+    m.index = pd.to_datetime(m.index)
+    m = m.sort_index().fillna(0.0)
+    m["total"] = m.leve + m.pesado
+    m = m.reindex(pd.date_range(m.index.min(), m.index.max(), freq="MS"))
+    s = _agg_mensal(m, freq)
+    return {"v": s[["leve", "pesado"]], "rot": ("Leves (passeio + moto)", "Pesados (comercial)"),
+            "fonte": ("dados abertos da ANTT, 'Volume de Tráfego Equivalente por Praça' (mensal, soma das praças; "
+                      "leves = passeio + moto, pesados = comercial, pela coluna de tipo de veículo da base). Inclui "
+                      "isentos e evasões, que a base da ANTT não separa"),
+            "total_div": None, "rot_total": None, "nota_total": "",
+            "x_data": freq == "Mensal" or freq.startswith("Últimos 12")}
+
+
 def legenda_mix(mx: dict, freq: str) -> str:
     v, (r_l, r_p) = mx["v"], mx["rot"]
     x, u = v.index[-1], v.iloc[-1]
