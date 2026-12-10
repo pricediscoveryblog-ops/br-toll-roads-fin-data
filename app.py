@@ -2143,9 +2143,13 @@ with aba_op:
             st.dataframe(pp.sort_values("veic_eq", ascending=False), hide_index=True, width="stretch")
 
     # ---- tráfego divulgado pela concessionária x agência (conciliação e diferenças metodológicas)
-    if not t_div.empty and not t_ag.empty:
-        trafego_divulgado.secao_comparativo(op, info["nome"], ler("trafego_equivalente"), ler("trafego_artesp"),
-                                            layout, eixo_mensal, baixar_botao)
+    if not t_ag.empty and (not t_div.empty or so_tri):
+        if not t_div.empty:
+            trafego_divulgado.secao_comparativo(op, info["nome"], ler("trafego_equivalente"), ler("trafego_artesp"),
+                                                layout, eixo_mensal, baixar_botao)
+        else:
+            trafego_divulgado.secao_comparativo_tri(op, info["nome"], ler("trafego_equivalente"),
+                                                    ler("trafego_artesp"), layout, baixar_botao)
         with st.expander("Todas as SPEs com tráfego divulgado pela concessionária — LTM nas duas fontes"):
             rs_ = trafego_divulgado.resumo_todas(ler("trafego_equivalente"), ler("trafego_artesp"), nomes)
             if rs_.empty:
@@ -2158,7 +2162,9 @@ with aba_op:
                                             **{c_: st.column_config.NumberColumn(format="percent")
                                                for c_ in ("Concessionária ÷ agência (LTM)", "Razão mín. 24m", "Razão máx. 24m")}})
                 st.caption("Cálculo próprio. LTM = 12 meses até o último mês com as duas séries (mês provavelmente "
-                           "incompleto na agência fica fora). ARTESP: só pagantes.")
+                           "incompleto na agência fica fora). ARTESP: só pagantes. Base 'trimestral' (Arteris): LTM = "
+                           "4 trimestres até o último trimestre com as duas séries, e as razões mín./máx. são dos "
+                           "últimos 8 trimestres.")
 
     # ---- financeiro CVM
     st.markdown("### Financeiro (CVM)")
