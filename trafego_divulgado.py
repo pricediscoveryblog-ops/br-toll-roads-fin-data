@@ -138,7 +138,8 @@ def _ler_tri(versao: float) -> pd.DataFrame:
     for c in ("veic_eq_leve", "veic_eq_pesado", "veic_eq"):
         d[c] = pd.to_numeric(d[c], errors="coerce")
     d["tri"] = pd.PeriodIndex(d.trimestre, freq="Q")
-    return d[d.veic_eq.notna() & (d.id_concessao != "")]
+    d = d[d.veic_eq.notna() & (d.id_concessao != "")]
+    return d[~d.duplicated(["id_concessao", "trimestre"], keep=False)]      # SPE x trimestre ambíguo fica fora
 
 
 def ler_tri() -> pd.DataFrame:
