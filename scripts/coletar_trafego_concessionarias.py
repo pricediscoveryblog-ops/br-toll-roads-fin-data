@@ -467,11 +467,17 @@ def coletar_ecorodovias_trimestral() -> pd.DataFrame:
         print("fora (não confere):", a)
     if d.empty:
         return d
-    d["id_concessao"] = d.nome_fonte.map(lambda s: _id_eco(s) or "")
+    # "Ecovia" (Caminho do Mar, PR, encerrada em 2021) não é a "Ecovias" (Imigrantes): fica fora do mapa por semelhança
+    d["id_concessao"] = d.nome_fonte.map(lambda s: "" if _norm(s) == "ecovia" else (_id_eco(s) or ""))
     fora = sorted(set(d.loc[d.id_concessao == "", "nome_fonte"]))
     if fora:
         print("Ecorodovias trimestral — nomes não mapeados (fora):", ", ".join(fora))
     d = d[d.id_concessao != ""].copy()
+    dup = d.duplicated(["id_concessao", "trimestre"], keep=False)
+    if dup.any():
+        print("Ecorodovias trimestral — SPE x trimestre com mais de um nome (fora):",
+              ", ".join(sorted(set(d.loc[dup, "nome_fonte"]))))
+        d = d[~dup]
     d["grupo"] = "Ecorodovias"
     d["fonte"] = "Ecorodovias RI — Dados Operacionais e Financeiros (planilha trimestral)"
     d["url"] = url
