@@ -139,8 +139,9 @@ tempo restante da concessão frente às demais do grupo.
   por mês; Arteris só por trimestre): troca a série da seção de tráfego entre a agência (ANTT/ARTESP, por praça) e a
   concessionária (RI, total da SPE em veículos equivalentes, sem praças nem veículos físicos). Com a fonte da
   concessionária aparece a **abertura por categoria** (leves × pesados ou passeio × comercial), na frequência que o
-  grupo divulga. Na Arteris, volume e crescimento seguem com a agência. O bloco financeiro e as abas de comparação
-  seguem com a agência.
+  grupo divulga. Na Arteris, volume e crescimento seguem com a agência. Com a fonte da agência, nas SPEs da ANTT, o
+  mesmo bloco mostra leves (passeio + moto) × pesados (comercial) em veículos equivalentes pela base da ANTT (a ARTESP
+  não abre veículos equivalentes por categoria). O bloco financeiro e as abas de comparação seguem com a agência.
 - **Concessionária × agência reguladora**: conciliação mês a mês das duas séries — agência decomposta em praças
   convencionais, free flow por pórtico e free flow por trecho (entrada × saída) na ANTT, ou pagantes × isentos/evasões
   na ARTESP —, razão concessionária ÷ agência (total, sem free flow por trecho, passeio e comercial), crescimento a/a
