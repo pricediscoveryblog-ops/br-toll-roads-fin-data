@@ -1891,6 +1891,25 @@ with aba_op:
         st.caption("Distribuição = participação de cada praça nos veículos equivalentes do período (cálculo próprio sobre "
                    f"os dados da {fonte}). Praça que some ou aparece pode ser abertura, desativação ou só troca de nome na "
                    "fonte — a ANTT, por exemplo, renomeia praças e cria pórticos de free flow.")
+        # abertura por categoria: só com a fonte "concessionária" (Motiva mensal; Ecorodovias trimestral)
+        mx = trafego_divulgado.mix_concessionaria(op, freq) if t is t_div else None
+        if mx is not None:
+            st.markdown("#### Abertura por categoria (concessionária)")
+            if "msg" in mx:
+                st.info(mx["msg"])
+            elif mx["v"].empty:
+                st.info("Sem períodos completos nesta frequência para a abertura por categoria.")
+            else:
+                r_l, r_p = mx["rot"]
+                f1, f2 = trafego_divulgado.figs_mix(mx, freq)
+                if mx["x_data"]:
+                    eixo_mensal(f1)
+                    eixo_mensal(f2)
+                w1, w2 = st.columns(2)
+                w1.plotly_chart(layout(f1, f"{r_l} × {r_p} (veíc. equivalentes)", h=400), width="stretch")
+                w2.plotly_chart(layout(f2, f"Participação de {r_p.lower()} nos veíc. equivalentes", h=400, pct=True),
+                                width="stretch")
+                st.caption(trafego_divulgado.legenda_mix(mx, freq))
 
         # ---------- crescimento: LTM (tira a sazonalidade) ou mensal, com opção de mesmas praças
         st.markdown("#### Crescimento")
