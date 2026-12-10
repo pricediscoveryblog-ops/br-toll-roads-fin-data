@@ -1800,17 +1800,26 @@ with aba_op:
     pasta_m = pasta_macro()
     st.markdown("### Tráfego")
     t_div = trafego_divulgado.como_trafego(op)   # série divulgada pela concessionária ao mercado (RI), se houver
-    if not t_div.empty:
+    so_tri = t_div.empty and trafego_divulgado.tem_tri(op)    # concessionária só com planilha trimestral (Arteris)
+    usar_conc = False
+    if not t_div.empty or so_tri:
         rot_ag = f"Agência reguladora ({t_ag.fonte.iloc[0]})" if not t_ag.empty else "Agência reguladora"
+        rot_conc = trafego_divulgado.rotulo_fonte(op) if not t_div.empty else trafego_divulgado.rotulo_fonte_tri(op)
         fonte_tr = st.radio(
-            "Fonte do tráfego", [rot_ag, trafego_divulgado.rotulo_fonte(op)], horizontal=True, key=f"op_fonte_traf_{op}",
-            index=1 if t_ag.empty else 0,
-            help="A concessionária divulga ao mercado (RI) o tráfego mensal em veículos equivalentes, só o total da SPE "
-                 "(sem praças e sem veículos físicos). A agência publica por praça. As duas séries podem diferir — "
-                 "ver 'Concessionária × agência reguladora' abaixo. Vale para os gráficos desta seção; as métricas "
-                 "por veíc. eq. do bloco financeiro e as abas de comparação seguem com a agência.")
-        if fonte_tr != rot_ag:
+            "Fonte do tráfego", [rot_ag, rot_conc], horizontal=True, key=f"op_fonte_traf_{op}",
+            index=1 if t_ag.empty and not so_tri else 0,
+            help="A concessionária divulga ao mercado (RI) o tráfego em veículos equivalentes, só o total da SPE "
+                 "(sem praças e sem veículos físicos), e em alguns grupos a abertura entre leves e pesados. A agência "
+                 "publica por praça. As duas séries podem diferir — ver 'Concessionária × agência reguladora' abaixo. "
+                 "Vale para os gráficos desta seção; as métricas por veíc. eq. do bloco financeiro e as abas de "
+                 "comparação seguem com a agência.")
+        usar_conc = fonte_tr != rot_ag
+        if usar_conc and not so_tri:
             t = t_div
+        elif usar_conc:
+            st.info("Esta concessionária divulga o tráfego por SPE só por trimestre. Volume, distribuição por praça e "
+                    "crescimento seguem com a série da agência; a abertura por categoria da concessionária aparece "
+                    "abaixo de Volume (frequência Trimestral, LTM ou Anual).")
     if t.empty:
         st.info("Sem tráfego publicado para esta SPE.")
     else:
@@ -1892,7 +1901,7 @@ with aba_op:
                    f"os dados da {fonte}). Praça que some ou aparece pode ser abertura, desativação ou só troca de nome na "
                    "fonte — a ANTT, por exemplo, renomeia praças e cria pórticos de free flow.")
         # abertura por categoria: só com a fonte "concessionária" (Motiva mensal; Ecorodovias trimestral)
-        mx = trafego_divulgado.mix_concessionaria(op, freq) if t is t_div else None
+        mx = trafego_divulgado.mix_concessionaria(op, freq) if usar_conc else None
         if mx is not None:
             st.markdown("#### Abertura por categoria (concessionária)")
             if "msg" in mx:
