@@ -74,6 +74,12 @@ NOTAS_GERAIS = [
     "multiplicador sobre o número de eixos, conforme cada contrato; resultados gerenciais e sujeitos a revisão. O "
     "coletor lê o texto do PDF ou, quando o PDF é só imagem, faz OCR e confere cada linha com a variação impressa e com "
     "o 'Total Comparável'.",
+    "**Concessionária (fato — planilha 'Dados Operacionais' do RI da Triunfo):** veículos equivalentes pagantes (mil) "
+    "por concessão e mês, e veículos equivalentes passantes abertos em pesado e leve. O app usa os pagantes como total e "
+    "os passantes só na abertura por categoria (base diferente).",
+    "**Concessionária (fato — planilha 'Dados Operacionais e Financeiros' do RI da Arteris):** veículos equivalentes "
+    "(mil) por concessão e trimestre, com a participação % de pesados e leves; não há série mensal por SPE. Leves e "
+    "pesados no app = total × participação (cálculo próprio).",
     "**Cálculo próprio — o que costuma separar as duas séries:** (1) pagantes × todas as passagens (a ANTT inclui "
     "isentos e evasões; a concessionária reporta o que é tarifado); (2) free flow com cobrança por distância: a agência "
     "conta a passagem com o multiplicador cheio, a concessionária tende a reportar algo mais próximo da receita; "
@@ -150,50 +156,87 @@ def _rot_tri(p) -> str:
     return f"{p.quarter}T{str(p.year)[2:]}"
 
 
+# rótulos e fonte da abertura mensal (série com passeio/comercial no CSV mensal) e da trimestral, por grupo
+MIX_MENSAL = {
+    "Motiva": (("Passeio", "Comercial"), "planilha 'Movimentação Mensal' do RI da Motiva (mensal)", None),
+    "Triunfo": (("Leves (passantes)", "Pesados (passantes)"),
+                "planilha 'Dados Operacionais' do RI da Triunfo (mensal). Leves e pesados em veículos equivalentes "
+                "passantes; o total da série é o de pagantes",
+                "Total pagante (soma)"),
+}
+MIX_TRI = {
+    "Ecorodovias": "planilha 'Dados Operacionais e Financeiros' do RI da Ecorodovias (trimestral)",
+    "Arteris": ("planilha 'Dados Operacionais e Financeiros' do RI da Arteris (trimestral). Leves e pesados = total × "
+                "participação % divulgada (cálculo próprio)"),
+}
+
+
+def tem_tri(op: str) -> bool:
+    t = ler_tri()
+    return not t.empty and op in set(t.id_concessao)
+
+
+def rotulo_fonte_tri(op: str) -> str:
+    t = ler_tri()
+    t = t[t.id_concessao == op] if not t.empty else t
+    return f"Concessionária ({t.grupo.iloc[0]}, RI — só trimestral)" if not t.empty else ""
+
+
+def _agg_mensal(m: pd.DataFrame, freq: str) -> pd.DataFrame:
+    """Série mensal (calendário completo; colunas leve, pesado, total) -> frequência da seção Volume, só períodos
+    completos na abertura."""
+    if freq == "Mensal":
+        return m.dropna(subset=["leve", "pesado"])
+    if freq.startswith("Últimos 12"):
+        return m.rolling(12, min_periods=12).sum().dropna(subset=["leve", "pesado"])
+    por = m.index.to_period("Q") if freq == "Trimestral" else m.index.year
+    n_ok = 3 if freq == "Trimestral" else 12
+    g = m.groupby(por)
+    s = g.sum(min_count=n_ok)
+    n = g[["leve", "pesado"]].count()
+    s = s[(n.leve == n_ok) & (n.pesado == n_ok)]
+    s.index = [_rot_tri(p) for p in s.index] if freq == "Trimestral" else [str(x) for x in s.index]
+    return s
+
+
 def mix_concessionaria(op: str, freq: str) -> dict | None:
-    """Abertura leves x pesados (Ecorodovias, trimestral) ou passeio x comercial (Motiva, mensal) na frequência da
-    seção Volume. Devolve None se a SPE não tem abertura; {'msg': ...} se não há abertura nesta frequência."""
+    """Abertura leves x pesados (ou passeio x comercial) divulgada pela concessionária, na frequência da seção Volume:
+    mensal (Motiva, Triunfo) ou trimestral (Ecorodovias, Arteris). Devolve None se a SPE não tem abertura;
+    {'msg': ...} se não há abertura nesta frequência."""
     div = ler()
     div = div[div.id_concessao == op] if not div.empty else div
-    if not div.empty and div.veic_eq_comercial.notna().any():              # Motiva: mensal, passeio x comercial
-        m = div.set_index("mes")[["veic_eq_passeio", "veic_eq_comercial"]].sort_index()
-        m.columns = ["leve", "pesado"]
+    if not div.empty and div.veic_eq_comercial.notna().any():              # abertura mensal
+        grupo = div.grupo.iloc[0]
+        rot, fonte, rot_total = MIX_MENSAL.get(grupo, (("Leves", "Pesados"), f"RI da {grupo} (mensal)", None))
+        m = div.set_index("mes")[["veic_eq_passeio", "veic_eq_comercial", "veic_eq"]].sort_index()
+        m.columns = ["leve", "pesado", "total"]
         m = m.reindex(pd.date_range(m.index.min(), m.index.max(), freq="MS"))
-        rot = ("Passeio", "Comercial")
-        fonte = "planilha 'Movimentação Mensal' do RI da Motiva (mensal)"
-        if freq == "Mensal":
-            v = m.dropna()
-        elif freq == "Trimestral":
-            q = m.groupby(m.index.to_period("Q")).agg(["sum", "count"])
-            ok = (q[("leve", "count")] == 3) & (q[("pesado", "count")] == 3)
-            v = pd.DataFrame({"leve": q[("leve", "sum")], "pesado": q[("pesado", "sum")]})[ok]
-            v.index = [_rot_tri(p) for p in v.index]
-        elif freq.startswith("Últimos 12"):
-            v = m.rolling(12, min_periods=12).sum().dropna()
-        else:
-            a = m.groupby(m.index.year).agg(["sum", "count"])
-            ok = (a[("leve", "count")] == 12) & (a[("pesado", "count")] == 12)
-            v = pd.DataFrame({"leve": a[("leve", "sum")], "pesado": a[("pesado", "sum")]})[ok]
-            v.index = [str(x) for x in v.index]
-        return {"v": v, "rot": rot, "fonte": fonte, "total_div": None, "x_data": freq in ("Mensal",) or
-                freq.startswith("Últimos 12")}
+        s = _agg_mensal(m, freq)
+        return {"v": s[["leve", "pesado"]], "rot": rot, "fonte": fonte,
+                "total_div": s["total"] if rot_total else None, "rot_total": rot_total,
+                "nota_total": (f"Marcador azul = {rot_total.lower()} no mesmo período (o total da série; base "
+                               "diferente da abertura)." if rot_total else ""),
+                "x_data": freq == "Mensal" or freq.startswith("Últimos 12")}
     tri = ler_tri()
     tri = tri[tri.id_concessao == op] if not tri.empty else tri
     if tri.empty:
         return None
+    grupo = tri.grupo.iloc[0]
     rot = ("Leves", "Pesados")
-    fonte = "planilha 'Dados Operacionais e Financeiros' do RI da Ecorodovias (trimestral)"
+    fonte = MIX_TRI.get(grupo, f"RI da {grupo} (trimestral)")
     if freq == "Mensal":
-        return {"msg": "A Ecorodovias só divulga a abertura entre leves e pesados por trimestre (planilha 'Dados "
-                       "Operacionais e Financeiros' do RI); o comunicado mensal traz só o total. Escolha Trimestral, "
+        return {"msg": f"A {grupo} só divulga a abertura entre leves e pesados por trimestre. Escolha Trimestral, "
                        "Últimos 12 meses (LTM) ou Anual para ver a abertura."}
     q = tri.set_index("tri")[["veic_eq_leve", "veic_eq_pesado"]].sort_index()
     q.columns = ["leve", "pesado"]
     q = q.reindex(pd.period_range(q.index.min(), q.index.max(), freq="Q"))
-    # total do comunicado mensal, na mesma frequência, para conferência
+    # total do comunicado mensal (quando há), na mesma frequência, para conferência
     tot = div.set_index("mes").veic_eq.sort_index() if not div.empty else pd.Series(dtype=float)
-    tq = tot.groupby(tot.index.to_period("Q")).agg(["sum", "count"]) if len(tot) else pd.DataFrame(columns=["sum", "count"])
-    tq = tq[tq["count"] == 3]["sum"]
+    if len(tot):
+        tq = tot.groupby(tot.index.to_period("Q")).agg(["sum", "count"])
+        tq = tq[tq["count"] == 3]["sum"]
+    else:
+        tq = pd.Series(dtype=float, index=pd.PeriodIndex([], freq="Q"))
     if freq == "Trimestral":
         v = q.dropna()
         td = tq.reindex(v.index)
@@ -206,23 +249,27 @@ def mix_concessionaria(op: str, freq: str) -> dict | None:
     else:
         n = q.notna().all(axis=1).groupby(q.index.year).sum()
         v = q.groupby(q.index.year).sum()[n == 4]
-        ta = tq.groupby(tq.index.year).agg(["sum", "count"])
-        td = ta[ta["count"] == 4]["sum"].reindex(v.index)
+        ta = tq.groupby(tq.index.year).agg(["sum", "count"]) if len(tq) else pd.DataFrame(columns=["sum", "count"])
+        td = ta[ta["count"] == 4]["sum"].reindex(v.index) if len(ta) else pd.Series(np.nan, index=v.index)
         v.index = td.index = [str(x) for x in v.index]
-    return {"v": v, "rot": rot, "fonte": fonte, "total_div": td, "x_data": freq.startswith("Últimos 12")}
+    tem_td = td.notna().any()
+    return {"v": v, "rot": rot, "fonte": fonte, "total_div": td if tem_td else None,
+            "rot_total": "Total do comunicado mensal (soma)" if tem_td else None,
+            "nota_total": (f"Marcador azul = soma do total do comunicado mensal da {grupo} no mesmo período, para "
+                           "conferir com a planilha trimestral (as fontes podem diferir por revisões)." if tem_td else ""),
+            "x_data": freq.startswith("Últimos 12")}
 
 
 def legenda_mix(mx: dict, freq: str) -> str:
     v, (r_l, r_p) = mx["v"], mx["rot"]
     x, u = v.index[-1], v.iloc[-1]
-    per = f"{x:%m/%Y}" + (" (LTM)" if freq.startswith("Últimos 12") else "") if isinstance(x, pd.Timestamp) else str(x)
-    txt = (f"Fonte: {mx['fonte']}. Em veículos equivalentes os {r_p.lower()} entram multiplicados pelo número de eixos, "
+    per = f"{x:%m/%Y}" + (" LTM" if freq.startswith("Últimos 12") else "") if isinstance(x, pd.Timestamp) else str(x)
+    txt = (f"Fonte: {mx['fonte']}. Em veículos equivalentes os pesados entram multiplicados pelo número de eixos, "
            f"por isso pesam mais aqui do que em número de veículos. Participação = {r_p.lower()} ÷ ({r_l.lower()} + "
            f"{r_p.lower()}), cálculo próprio. Último período ({per}): {r_p.lower()} {_fmt_mi(u.pesado)}, "
            f"{r_l.lower()} {_fmt_mi(u.leve)}, participação de {r_p.lower()} {_p(u.pesado / (u.leve + u.pesado))}.")
-    if mx.get("total_div") is not None:
-        txt += (" Marcador azul = soma do total do comunicado mensal da Ecorodovias no mesmo período, para conferir com "
-                "a planilha trimestral (as fontes podem diferir por revisões).")
+    if mx.get("nota_total"):
+        txt += " " + mx["nota_total"]
     return txt
 
 
@@ -238,7 +285,7 @@ def figs_mix(mx: dict, freq: str) -> tuple[go.Figure, go.Figure]:
         f1.update_layout(barmode="stack", bargap=0.1)
     td = mx.get("total_div")
     if td is not None and td.notna().any():
-        f1.add_trace(go.Scatter(x=td.index, y=td.values, name="Total do comunicado mensal (soma)", mode="markers",
+        f1.add_trace(go.Scatter(x=td.index, y=td.values, name=mx.get("rot_total") or "Total", mode="markers",
                                 marker=dict(symbol="line-ew-open", size=14, color="#08306b", line=dict(width=2))))
     sh = v.pesado / (v.leve + v.pesado)
     f2 = go.Figure([go.Scatter(x=sh.index, y=sh, name=f"% {r_p.lower()} nos veíc. eq.", mode="lines+markers",
