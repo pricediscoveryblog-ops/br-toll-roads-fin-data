@@ -1900,10 +1900,15 @@ with aba_op:
         st.caption("Distribuição = participação de cada praça nos veículos equivalentes do período (cálculo próprio sobre "
                    f"os dados da {fonte}). Praça que some ou aparece pode ser abertura, desativação ou só troca de nome na "
                    "fonte — a ANTT, por exemplo, renomeia praças e cria pórticos de free flow.")
-        # abertura por categoria: só com a fonte "concessionária" (Motiva mensal; Ecorodovias trimestral)
-        mx = trafego_divulgado.mix_concessionaria(op, freq) if usar_conc else None
+        # abertura por categoria: da concessionária (fonte "concessionária") ou da ANTT (fonte agência, SPE na ANTT)
+        if usar_conc:
+            mx, rot_mx = trafego_divulgado.mix_concessionaria(op, freq), "concessionária"
+        elif not t_ag.empty and t_ag.fonte.iloc[0] == "ANTT":
+            mx, rot_mx = trafego_divulgado.mix_agencia(op, freq, ler("trafego_equivalente"), t_ag.mes.max()), "ANTT"
+        else:
+            mx, rot_mx = None, ""
         if mx is not None:
-            st.markdown("#### Abertura por categoria (concessionária)")
+            st.markdown(f"#### Abertura por categoria ({rot_mx})")
             if "msg" in mx:
                 st.info(mx["msg"])
             elif mx["v"].empty:
