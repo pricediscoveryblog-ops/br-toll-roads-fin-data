@@ -81,12 +81,13 @@ durante o ciclo de investimento, o payback e a TIR.
 """),
     ("3. Resultados dos leilões", r"""
 **O que mostra.** O resultado de cada leilão do pipeline cuja data já passou: se ocorreu, vencedor, critério (desconto
-na tarifa básica de pedágio ou outorga), oferta vencedora, aporte de recursos, número de proponentes, 2º colocado e a
+na tarifa básica de pedágio ou outorga), estrutura da oferta (comentário padronizado: deságio na tarifa, lance de
+outorga com tarifa fixada, combinação dos dois ou desconto na contraprestação de PPP), oferta vencedora, aporte de recursos, número de proponentes, 2º colocado e a
 proposta de cada participante (proposta escrita e oferta final no viva-voz). Inclui também, como histórico (marcado "Histórico
 (fora do pipeline)"), os leilões de concessões rodoviárias realizados desde a 1ª etapa federal (1994-95): federais
-(DNER/ANTT: concessões novas, relicitações e otimizações) e estaduais de SP, MG, MS, RS, PR, BA, ES, RJ e PE. A coluna
+(DNER/ANTT: concessões novas, relicitações e otimizações) e estaduais de SP, MG, MS, RS, PR, MT, BA, ES, RJ e PE. A coluna
 Agência mostra o regulador atual do poder concedente (DNER -> ANTT, DER-SP -> ARTESP, DER-MG -> Artemig, DER-PR ->
-AGEPAR, DAER-RS -> AGERGS). Nos federais recentes, as propostas vêm das atas da ANTT; nos federais de 2007 a 2026, do
+AGEPAR, DAER-RS -> AGERGS, Sinfra-MT -> AGER-MT). Nos federais recentes, as propostas vêm das atas da ANTT; nos federais de 2007 a 2026, do
 quadro "Participantes - Leilões 2007-2026" do Road Show do Ministério dos Transportes; nos estaduais e nos antigos, da
 nota da B3 ou do noticiário, por curadoria (fonte na tabela). Nos leilões dos anos 1990 a data pode ter só o ano (data
 do contrato) e as ofertas em geral não foram levantadas: a linha aparece na tabela e na contagem, mas fica fora dos

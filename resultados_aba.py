@@ -24,9 +24,10 @@ MESES_RECENTE = 24   # leilão mais antigo que isso sem SPE no cadastro não vir
 AGENCIAS = [("antt", "ANTT"), ("dner", "ANTT"), ("artesp", "ARTESP"), ("spi", "ARTESP"), ("der-sp", "ARTESP"),
             ("artemig", "Artemig"), ("der-mg", "Artemig"), ("minas", "Artemig"), ("agems", "AGEMS"), ("agergs", "AGERGS"),
             ("daer", "AGERGS"), ("agepar", "AGEPAR"), ("der-pr", "AGEPAR"), ("arsp", "ARSP"), ("agetransp", "AGETRANSP"),
-            ("der-rj", "AGETRANSP"), ("agerba", "AGERBA"), ("arpe", "ARPE")]
+            ("der-rj", "AGETRANSP"), ("agerba", "AGERBA"), ("arpe", "ARPE"),
+            ("ager-mt", "AGER-MT"), ("sinfra", "AGER-MT")]
 COR_AGENCIA = {"ANTT": "#1f77b4", "ARTESP": "#ff7f0e", "Artemig": "#2ca02c", "AGEMS": "#9467bd", "AGERGS": "#8c564b",
-               "AGEPAR": "#e377c2", "ARSP": "#17becf", "AGETRANSP": "#bcbd22", "AGERBA": "#d62728", "ARPE": "#393b79"}
+               "AGEPAR": "#e377c2", "ARSP": "#17becf", "AGETRANSP": "#bcbd22", "AGERBA": "#d62728", "ARPE": "#393b79", "AGER-MT": "#637939"}
 GENERICOS = {"consorcio", "grupo", "fundo", "fip", "companhia", "concessionaria", "de", "do", "da", "dos", "das", "e", "s", "a", "sa"}
 GENERICOS_2 = {"concessoes", "participacoes", "infraestrutura", "investimentos", "holding", "ltda", "com", "rodovias"}
 FLAG_LEILAO = "leilão — aguardando homologação"
@@ -115,6 +116,11 @@ def carregar() -> tuple[pd.DataFrame, pd.DataFrame]:
                   zip(res.segundo_colocado, res.vencedor)]
         _zera = (_n == 1) | pd.Series(_mesmo, index=res.index)
         res.loc[_zera, ["segundo_colocado", "oferta_segundo"]] = ""
+    if "estrutura_oferta" not in res:
+        res["estrutura_oferta"] = ""
+    _vz = res.estrutura_oferta.eq("")
+    res.loc[_vz, "estrutura_oferta"] = [estrutura_oferta(c, u) for c, u in
+                                        zip(res.loc[_vz].get("criterio", ""), res.loc[_vz].get("unidade", ""))] if _vz.any() else []
     for c in ("oferta_vencedora", "aporte_rs", "oferta_segundo", "extensao_km"):
         if c in res:
             res[c + "_n"] = pd.to_numeric(res[c], errors="coerce")
@@ -167,6 +173,33 @@ def data_txt(d, precisao: str) -> str:
 
 def _sa(s) -> str:
     return unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
+
+
+def estrutura_oferta(criterio: str, unidade: str = "") -> str:
+    """Comentário padronizado de como a oferta foi estruturada, a partir do critério e da unidade da oferta."""
+    c, u = _sa(criterio), _sa(unidade)
+    if "ppp" in c or "contraprest" in c or "aporte" in c or "ppp" in u:
+        return "PPP: desconto sobre a contraprestação/aporte pago pelo poder concedente (tarifa fixada no edital)"
+    tar = any(k in c for k in ("menor tarifa", "desconto na tarifa", "desconto na tarifa basica"))
+    out = "outorga" in c or "onus" in c
+    if tar and re.search(r"\bate\b", c) and out:
+        return "Combinação: deságio na tarifa até o limite do edital e, a partir dele, lance de outorga"
+    if tar and "outorga fixada" in c:
+        return "Deságio na tarifa de pedágio, com outorga fixa definida no edital"
+    if tar and "outorga de" in c:
+        return "Deságio na tarifa de pedágio, com pagamento de outorga fixa definida no edital"
+    if tar and out:
+        return "Combinação: deságio na tarifa e lance de outorga"
+    if tar and "investimento" in c:
+        return "Deságio na tarifa de pedágio, com curva de investimento definida no edital"
+    if tar:
+        return "Deságio na tarifa de pedágio"
+    if out:
+        return "Lance de outorga (tarifa fixada no edital)"
+    if "%" in u and "desconto" in u:
+        return "Deságio na tarifa de pedágio"
+    return "Não informado na fonte"
+
 
 
 def grupo_do_vencedor(vencedor: str, grupos) -> str:
@@ -482,8 +515,8 @@ def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=N
 def render(st, baixar_botao, grupos=(), grupo_por_id=None) -> None:
     res, prop = carregar()
     st.caption("Resultado dos leilões dos lotes do pipeline e, como histórico, dos leilões de concessões rodoviárias desde a 1ª "
-               "etapa federal (1994-95): federais (DNER/ANTT) e estaduais de SP, MG, MS, RS, PR, BA, ES, RJ e PE. A coluna "
-               "Agência mostra o regulador atual do poder concedente (ex.: DNER -> ANTT, DER-PR -> AGEPAR, DAER-RS -> AGERGS). "
+               "etapa federal (1994-95): federais (DNER/ANTT) e estaduais de SP, MG, MS, RS, PR, MT, BA, ES, RJ e PE. A coluna "
+               "Agência mostra o regulador atual do poder concedente (ex.: DNER -> ANTT, DER-PR -> AGEPAR, DAER-RS -> AGERGS, Sinfra-MT -> AGER-MT). "
                "Nos leilões antigos a data pode ter só mês ou ano e várias ofertas não foram levantadas (ver Observação). Fontes: atas "
                "da Comissão de Outorga / Comissão de Processo Competitivo nas páginas dos projetos na ANTT (proposta "
                "escrita de cada proponente, viva-voz, vencedor e aporte) e notícias de leilões da B3; para SP "
@@ -531,7 +564,7 @@ def render(st, baixar_botao, grupos=(), grupo_por_id=None) -> None:
         "Grupo do vencedor": [grupo_controlador(v, g, i, grupos, grupo_por_id) for v, g, i in
                               zip(f.vencedor, f.get("grupo", pd.Series([""] * len(f), index=f.index)),
                                   f.get("id_concessao", pd.Series([""] * len(f), index=f.index)))],
-        "Critério": f.get("criterio", ""),
+        "Critério": f.get("criterio", ""), "Estrutura da oferta": f.get("estrutura_oferta", ""),
         "Oferta vencedora": [fmt_oferta(v, u) for v, u in zip(f.oferta_vencedora_n, f.unidade)],
         "Aporte (R$ mi)": f.aporte_rs_n / 1e6, "Proponentes": f.n_prop_n,
         "2º colocado": f.get("segundo_colocado", ""),
