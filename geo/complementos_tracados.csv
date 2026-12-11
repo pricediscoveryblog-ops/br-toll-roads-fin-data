@@ -1,58 +1,64 @@
-id_concessao;base;rodovia;uf;km_ini;km_fim;excluir_adm;criterio
-F-AFD;snv;BR-381;MG;477.2;949.9;;Contrato encerrado (Autopista Fernão Dias): mesmo trecho que a ANTT atribui hoje à sucessora F-MMS (BR-381 BH-SP)
-F-AFD;snv;BR-381;SP;0;90.4;;Contrato encerrado (Autopista Fernão Dias): mesmo trecho que a ANTT atribui hoje à sucessora F-MMS
-F-CCRPONTE;snv;BR-101;RJ;321.6;334.4;;Contrato encerrado (CCR Ponte): mesmo trecho que a ANTT atribui hoje à F-ECOPONTE (Ponte Rio-Niterói)
-F-NDUTRA;snv;BR-116;RJ;169.0;339.5;;Contrato encerrado (NovaDutra): trecho da BR-116 que a ANTT atribui hoje à sucessora F-RIOSP
-F-NDUTRA;snv;BR-116;SP;0;231.9;;Contrato encerrado (NovaDutra): trecho da BR-116 que a ANTT atribui hoje à sucessora F-RIOSP
-F-CONCEPA;snv;BR-290;RS;0;98.1;;Contrato encerrado (Concepa, Osório-Porto Alegre): trecho da BR-290 que a ANTT atribui hoje à F-VSUL (aproximação, Concepa incluía acessos em Porto Alegre/Guaíba)
-F-CRT;snv;BR-116;RJ;2.1;144.4;;Contrato encerrado (CRT, Além Paraíba-Teresópolis-Rio): BR-116/RJ até o entroncamento com a BR-040 (aproximação a partir do trecho atual da F-ERM)
-F-VIA040;snv;BR-040;DF;0;999;;Contrato encerrado (Via 040, Brasília-Juiz de Fora): BR-040 inteira no DF
-F-VIA040;snv;BR-040;GO;0;999;;Contrato encerrado (Via 040): BR-040 inteira em GO
-F-VIA040;snv;BR-040;MG;0;773.5;;Contrato encerrado (Via 040): BR-040/MG até o início do trecho da Concer (km 773,5 - ANTT)
-F-VBAHIA;snv;BR-116;BA;423.7;945.3;;Contrato encerrado (Via Bahia): BR-116 do ENTR BR-116/324 (Feira de Santana) à divisa BA/MG (descrições de local do SNV)
-F-VBAHIA;snv;BR-324;BA;513.5;629.3;;Contrato encerrado (Via Bahia): BR-324 de Feira de Santana a Salvador (descrições de local do SNV), sem BA-526/BA-528
-M-BR135;snv;BR-135;MG;363.6;673.8;Concessão Federal;BR-135 delegada a MG: de Montes Claros (ENTR BR-122/251/365) ao ENTR BR-040, segmentos de jurisdição estadual no SNV (aproximação, sem MG-231/LMG-754)
-M-TRI;snv;BR-452;MG;0;999;Concessão Federal;BR-452 delegada a MG: segmentos de jurisdição estadual no SNV (aproximação, rodovias estaduais do lote ainda não incluídas)
-M-TRI;snv;BR-365;MG;476.2;608.0;Concessão Federal;BR-365 em convênio federal/estadual no SNV (aproximação, rodovias estaduais do lote ainda não incluídas)
-M-MG050;dermg;MG-050;MG;57.6;402.0;;Sistema MG-050/BR-265/BR-491 (Via Nascentes, unificada com a antiga M-VNASC): MG-050 km 57+600 a 402+000 (EIA/RIMA Nascentes das Gerais, BID Invest)
-M-MG050;snv;BR-491;MG;0;4.7;;Sistema MG-050: BR-491 km 0 a 4+700, contorno de São Sebastião do Paraíso (EIA/RIMA, BID Invest)
-M-MG050;snv;BR-265;MG;637.2;659.5;;Sistema MG-050: BR-265 km 637+200 a 659+500, até a divisa MG/SP (EIA/RIMA, BID Invest)
-M-SUL;dermg;CMG-146;MG;611.6;646.7;;Lote Sul de Minas (Agência Minas, 03/03/2023): MGC-146 km 611,60 a 646,70 (Poços de Caldas-Andradas)
-M-SUL;dermg;MG-173;MG;0;19.9;;Lote Sul de Minas: MG-173 km 0,00 a 52,10, exceto km 19,90-21,70 (municipal)
-M-SUL;dermg;MG-173;MG;21.7;52.1;;Lote Sul de Minas: MG-173 km 0,00 a 52,10, exceto km 19,90-21,70 (municipal)
-M-SUL;dermg;MG-290;MG;5.5;97.2;;Lote Sul de Minas: MG-290 km 5,50 a 97,20 (Pouso Alegre-Jacutinga)
-M-SUL;dermg;MG-295;MG;130.3;152.8;;Lote Sul de Minas: MG-295 km 130,30 a 152,80 (Bueno Brandão-Inconfidentes)
-M-SUL;dermg;MG-455;MG;0;42.0;;Lote Sul de Minas: MG-455 km 0,00 a 42,00 (Santa Rita de Caldas-Andradas)
-M-SUL;snv;BR-459;MG;11.3;166.5;;Lote Sul de Minas: BR-459 km 11,30 a 166,50 (Poços de Caldas-Itajubá)
-M-SUL;dermg;MG-459;MG;0;31.4;;Lote Sul de Minas: MG-459 km 0,00 a 31,40 (Ouro Fino-Monte Sião)
-M-SUL;dermg;LMG-877;MG;0;25.3;;Lote Sul de Minas: LMG-877 km 0,00 a 25,30 (Poços de Caldas)
-M-VCAFE;dermg;MG-167;MG;0;43.8;;Lote Vias do Café (Agência Minas): MG-167 km 0,00 a 43,8
-M-VCAFE;snv;BR-265;MG;338.4;403.0;;Lote Vias do Café: BR-265 km 338,40 a 403 (Lavras-Boa Esperança)
-M-VCAFE;dermg;LMG-863;MG;0;5.0;;Lote Vias do Café: LMG-863 km 0,00 a 5,00
-M-VCAFE;dermg;CMG-491;MG;4.65;81.05;;Lote Vias do Café: CMG-491 km 4,65 a 81,05 (São Sebastião do Paraíso-Guaxupé)
-M-VCAFE;dermg;CMG-491;MG;108.25;259.95;;Lote Vias do Café: CMG-491 km 108,25 a 259,95 (Muzambinho-Três Corações)
-M-VCAFE;snv;BR-146;MG;505.3;532.5;;Lote Vias do Café: BR-146 km 505,30 a 532,50 (Guaxupé-Muzambinho)
-M-VCAFE;dermg;CMG-369;MG;124.4;188.5;;Lote Vias do Café: CMG-369 km 124,40 a 188,50 (Boa Esperança-Alfenas)
-M-VLIB;snv;BR-356;MG;27.8;111.1;;Lote Via Liberdade (briefing Min. Transportes): BR-356 km 27,8 a 111,1
-M-VLIB;dermg;MG-262;MG;0;72.8;;Lote Via Liberdade: trecho de 72,8 km do ENTR MG-329 ao ENTR MG-129 (Mariana) - na base do DER-MG é a MG-262 km 0-73,3 (atribuição por nome de local, cálculo próprio)
-M-VLIB;dermg;MG-329;MG;100.5;134.5;;Lote Via Liberdade: trecho de 34 km a partir do ENTR BR-262 - MG-329 km 100,5 a 134,5 (atribuição por nome de local, cálculo próprio)
-F-EPRPR;snvaux;376CPR1;PR;0;17.3;;Contorno Norte de Maringá (ANTT Outros, km 0 a 17,3): segmentos 376CPR1005 a 1030 do SNV (contorno da BR-376, mesma quilometragem)
-F-EPRPR;snvaux;376UPR2;PR;0;1.5;;Travessia Urbana BR-376/PR (ANTT Outros, km 0 a 1,5): segmento 376UPR2005 do SNV (travessia de Mandaguari, até o ENTR PR-444)
-F-MOTPR;ignorar;BR-376;PR;8.6;10.0;;ANTT lista BR-376 km 8,6 a 10,0, mas esse km no eixo principal do SNV fica no início da BR-376 (noroeste do PR, fora do lote) - o trecho é o 376UPR2015 do SNV (travessia de Mandaguari, Concessão Federal, km 8,6 a 10,0)
-F-MOTPR;snvaux;376UPR2;PR;8.6;10.0;;Travessia de Mandaguari (ANTT BR-376 km 8,6 a 10,0): segmento 376UPR2015 do SNV (ACESSO SUL MANDAGUARI, Concessão Federal)
-F-EPRIGU;snvaux;277APR5;PR;0;15.2;;Acesso 1 BR-277 (ANTT Outros, km 0 a 15,021): segmentos 277APR5005 a 5020 do SNV (Perimetral Leste de Foz do Iguaçu até a 2ª ponte Brasil-Paraguai, 15,2 km) - atribuição por extensão e descrição, cálculo próprio
-F-LITPIO;snvaux;277APR1;PR;0;2.9;;Acesso BR-277 1 (ANTT Outros, km 0 a 2,9): segmento 277APR1005 do SNV (acesso ao Porto de Paranaguá)
-F-LITPIO;snvaux;277APR2;PR;0;8.1;;Acesso BR-277 2 (ANTT Outros, km 0 a 8,138): segmentos 277APR2005 e 2010 do SNV (Acesso Oeste de Paranaguá até o porto)
-F-VARAU;snvaux;277APR4;PR;0;5.3;;Acesso BR-277 (ANTT Outros, km 0 a 5,3): segmento 277APR4005 do SNV (Acesso Oeste de Curitiba, ENTR PR-418 à ponte do Rio Barigui)
-F-VCAMPO;derpr;PR-158;PR;200.8;206.34;;Contorno Peabiru (ANTT Outros, km 0 a 6,2): PR-158 km 200,8 a 206,34 no SRE do DER-PR (trechos 158S0100/0110PRC, coincidentes com o contorno 317C0240/0245 de Peabiru, 5,5 km) - atribuição por nome de local, cálculo próprio
-F-RACO;ignorar;BR-393;RJ;101.9;166.6;;ANTT km 101,9 a 166,6, mas no SNV o km 101,9 a 105,3 cai no trecho estadual junto à divisa RJ/MG de Pirapetinga (43 km a leste, fora do traçado da concessão)
-F-RACO;snv;BR-393;RJ;105.3;166.6;;Rodovia do Aço: BR-393 da divisa MG/RJ em Além Paraíba (km 105,3 do SNV) ao km 166,6 da ANTT (aproximação: o km 101,9 da ANTT não corresponde ao início do eixo no SNV, cálculo próprio)
-MS-W306;agesul;MS-306;MS;0;218.62;;Way 306 (AGEMS): MS-306 inteira no SRE/2024 da AGESUL, km 0 (divisa GO/MS, Mineiros) a 218,62 (entr. BR-158, Cassilândia). O trecho da BR-359 do contrato é coincidente com a MS-306 (km 2,5-18,1)
-MS-W112;agesul;MS-112;MS;0;200.86;;Way 112 (AGEMS): MS-112 inteira no SRE/2024 da AGESUL, entr. BR-158 (Três Lagoas) a entr. BR-158 (Cassilândia)
-MS-W112;snv;BR-158;MS;1.1;194.9;;Way 112 (AGEMS): BR-158 delegada, entr. MS-306 (Cassilândia) a entr. MS-444 (Selvíria) no SNV. Total do sistema 412,4 km (Portaria REIDI/MT)
-MS-W112;snv;BR-436;MS;0;18.1;;Way 112 (AGEMS): BR-436 delegada inteira, entr. BR-158 (Aparecida do Taboado) à divisa MS/SP
-MS-CEL;snv;BR-262;MS;0;328.2;;Rota da Celulose (briefing do Ministério dos Transportes, 20/03/2025): BR-262 da divisa SP/MS (ponte s/ Rio Paraná) à entr. BR-163(A) em Campo Grande, 328,2 km
-MS-CEL;snv;BR-267;MS;0;248.1;;Rota da Celulose: BR-267 da divisa SP/MS (ponte s/ Rio Paraná) à entr. BR-163(A) em Nova Alvorada do Sul, 248,1 km
-MS-CEL;agesul;MS-040;MS;0;226.33;;Rota da Celulose: MS-040 do anel rodoviário de Campo Grande à entr. MS-338(B), após o contorno de Santa Rita do Pardo (227,2 km no briefing)
-MS-CEL;agesul;MS-338;MS;286.11;346.27;;Rota da Celulose: MS-338 da entr. MS-040(B), após o contorno de Santa Rita do Pardo, à entr. MS-395 (59,1 km no briefing)
-MS-CEL;agesul;MS-395;MS;65.36;73.09;;Rota da Celulose: MS-395 da entr. BR-267 (Bataguassu) à entr. MS-338 (7,7 km no briefing)
+id_concessao;base;rodovia;uf;km_ini;km_fim;excluir_adm;criterio;bbox
+F-AFD;snv;BR-381;MG;477.2;949.9;;Contrato encerrado (Autopista Fernão Dias): mesmo trecho que a ANTT atribui hoje à sucessora F-MMS (BR-381 BH-SP);
+F-AFD;snv;BR-381;SP;0;90.4;;Contrato encerrado (Autopista Fernão Dias): mesmo trecho que a ANTT atribui hoje à sucessora F-MMS;
+F-CCRPONTE;snv;BR-101;RJ;321.6;334.4;;Contrato encerrado (CCR Ponte): mesmo trecho que a ANTT atribui hoje à F-ECOPONTE (Ponte Rio-Niterói);
+F-NDUTRA;snv;BR-116;RJ;169.0;339.5;;Contrato encerrado (NovaDutra): trecho da BR-116 que a ANTT atribui hoje à sucessora F-RIOSP;
+F-NDUTRA;snv;BR-116;SP;0;231.9;;Contrato encerrado (NovaDutra): trecho da BR-116 que a ANTT atribui hoje à sucessora F-RIOSP;
+F-CONCEPA;snv;BR-290;RS;0;98.1;;Contrato encerrado (Concepa, Osório-Porto Alegre): trecho da BR-290 que a ANTT atribui hoje à F-VSUL (aproximação, Concepa incluía acessos em Porto Alegre/Guaíba);
+F-CRT;snv;BR-116;RJ;2.1;144.4;;Contrato encerrado (CRT, Além Paraíba-Teresópolis-Rio): BR-116/RJ até o entroncamento com a BR-040 (aproximação a partir do trecho atual da F-ERM);
+F-VIA040;snv;BR-040;DF;0;999;;Contrato encerrado (Via 040, Brasília-Juiz de Fora): BR-040 inteira no DF;
+F-VIA040;snv;BR-040;GO;0;999;;Contrato encerrado (Via 040): BR-040 inteira em GO;
+F-VIA040;snv;BR-040;MG;0;773.5;;Contrato encerrado (Via 040): BR-040/MG até o início do trecho da Concer (km 773,5 - ANTT);
+F-VBAHIA;snv;BR-116;BA;423.7;945.3;;Contrato encerrado (Via Bahia): BR-116 do ENTR BR-116/324 (Feira de Santana) à divisa BA/MG (descrições de local do SNV);
+F-VBAHIA;snv;BR-324;BA;513.5;629.3;;Contrato encerrado (Via Bahia): BR-324 de Feira de Santana a Salvador (descrições de local do SNV), sem BA-526/BA-528;
+M-BR135;snv;BR-135;MG;363.6;673.8;Concessão Federal;BR-135 delegada a MG: de Montes Claros (ENTR BR-122/251/365) ao ENTR BR-040, segmentos de jurisdição estadual no SNV (aproximação, sem MG-231/LMG-754);
+M-TRI;snv;BR-452;MG;0;999;Concessão Federal;BR-452 delegada a MG: segmentos de jurisdição estadual no SNV (aproximação, rodovias estaduais do lote ainda não incluídas);
+M-TRI;snv;BR-365;MG;476.2;608.0;Concessão Federal;BR-365 em convênio federal/estadual no SNV (aproximação, rodovias estaduais do lote ainda não incluídas);
+M-MG050;dermg;MG-050;MG;57.6;402.0;;Sistema MG-050/BR-265/BR-491 (Via Nascentes, unificada com a antiga M-VNASC): MG-050 km 57+600 a 402+000 (EIA/RIMA Nascentes das Gerais, BID Invest);
+M-MG050;snv;BR-491;MG;0;4.7;;Sistema MG-050: BR-491 km 0 a 4+700, contorno de São Sebastião do Paraíso (EIA/RIMA, BID Invest);
+M-MG050;snv;BR-265;MG;637.2;659.5;;Sistema MG-050: BR-265 km 637+200 a 659+500, até a divisa MG/SP (EIA/RIMA, BID Invest);
+M-SUL;dermg;CMG-146;MG;611.6;646.7;;Lote Sul de Minas (Agência Minas, 03/03/2023): MGC-146 km 611,60 a 646,70 (Poços de Caldas-Andradas);
+M-SUL;dermg;MG-173;MG;0;19.9;;Lote Sul de Minas: MG-173 km 0,00 a 52,10, exceto km 19,90-21,70 (municipal);
+M-SUL;dermg;MG-173;MG;21.7;52.1;;Lote Sul de Minas: MG-173 km 0,00 a 52,10, exceto km 19,90-21,70 (municipal);
+M-SUL;dermg;MG-290;MG;5.5;97.2;;Lote Sul de Minas: MG-290 km 5,50 a 97,20 (Pouso Alegre-Jacutinga);
+M-SUL;dermg;MG-295;MG;130.3;152.8;;Lote Sul de Minas: MG-295 km 130,30 a 152,80 (Bueno Brandão-Inconfidentes);
+M-SUL;dermg;MG-455;MG;0;42.0;;Lote Sul de Minas: MG-455 km 0,00 a 42,00 (Santa Rita de Caldas-Andradas);
+M-SUL;snv;BR-459;MG;11.3;166.5;;Lote Sul de Minas: BR-459 km 11,30 a 166,50 (Poços de Caldas-Itajubá);
+M-SUL;dermg;MG-459;MG;0;31.4;;Lote Sul de Minas: MG-459 km 0,00 a 31,40 (Ouro Fino-Monte Sião);
+M-SUL;dermg;LMG-877;MG;0;25.3;;Lote Sul de Minas: LMG-877 km 0,00 a 25,30 (Poços de Caldas);
+M-VCAFE;dermg;MG-167;MG;0;43.8;;Lote Vias do Café (Agência Minas): MG-167 km 0,00 a 43,8;
+M-VCAFE;snv;BR-265;MG;338.4;403.0;;Lote Vias do Café: BR-265 km 338,40 a 403 (Lavras-Boa Esperança);
+M-VCAFE;dermg;LMG-863;MG;0;5.0;;Lote Vias do Café: LMG-863 km 0,00 a 5,00;
+M-VCAFE;dermg;CMG-491;MG;4.65;81.05;;Lote Vias do Café: CMG-491 km 4,65 a 81,05 (São Sebastião do Paraíso-Guaxupé);
+M-VCAFE;dermg;CMG-491;MG;108.25;259.95;;Lote Vias do Café: CMG-491 km 108,25 a 259,95 (Muzambinho-Três Corações);
+M-VCAFE;snv;BR-146;MG;505.3;532.5;;Lote Vias do Café: BR-146 km 505,30 a 532,50 (Guaxupé-Muzambinho);
+M-VCAFE;dermg;CMG-369;MG;124.4;188.5;;Lote Vias do Café: CMG-369 km 124,40 a 188,50 (Boa Esperança-Alfenas);
+M-VLIB;snv;BR-356;MG;27.8;111.1;;Lote Via Liberdade (briefing Min. Transportes): BR-356 km 27,8 a 111,1;
+M-VLIB;dermg;MG-262;MG;0;72.8;;Lote Via Liberdade: trecho de 72,8 km do ENTR MG-329 ao ENTR MG-129 (Mariana) - na base do DER-MG é a MG-262 km 0-73,3 (atribuição por nome de local, cálculo próprio);
+M-VLIB;dermg;MG-329;MG;100.5;134.5;;Lote Via Liberdade: trecho de 34 km a partir do ENTR BR-262 - MG-329 km 100,5 a 134,5 (atribuição por nome de local, cálculo próprio);
+F-EPRPR;snvaux;376CPR1;PR;0;17.3;;Contorno Norte de Maringá (ANTT Outros, km 0 a 17,3): segmentos 376CPR1005 a 1030 do SNV (contorno da BR-376, mesma quilometragem);
+F-EPRPR;snvaux;376UPR2;PR;0;1.5;;Travessia Urbana BR-376/PR (ANTT Outros, km 0 a 1,5): segmento 376UPR2005 do SNV (travessia de Mandaguari, até o ENTR PR-444);
+F-MOTPR;ignorar;BR-376;PR;8.6;10.0;;ANTT lista BR-376 km 8,6 a 10,0, mas esse km no eixo principal do SNV fica no início da BR-376 (noroeste do PR, fora do lote) - o trecho é o 376UPR2015 do SNV (travessia de Mandaguari, Concessão Federal, km 8,6 a 10,0);
+F-MOTPR;snvaux;376UPR2;PR;8.6;10.0;;Travessia de Mandaguari (ANTT BR-376 km 8,6 a 10,0): segmento 376UPR2015 do SNV (ACESSO SUL MANDAGUARI, Concessão Federal);
+F-EPRIGU;snvaux;277APR5;PR;0;15.2;;Acesso 1 BR-277 (ANTT Outros, km 0 a 15,021): segmentos 277APR5005 a 5020 do SNV (Perimetral Leste de Foz do Iguaçu até a 2ª ponte Brasil-Paraguai, 15,2 km) - atribuição por extensão e descrição, cálculo próprio;
+F-LITPIO;snvaux;277APR1;PR;0;2.9;;Acesso BR-277 1 (ANTT Outros, km 0 a 2,9): segmento 277APR1005 do SNV (acesso ao Porto de Paranaguá);
+F-LITPIO;snvaux;277APR2;PR;0;8.1;;Acesso BR-277 2 (ANTT Outros, km 0 a 8,138): segmentos 277APR2005 e 2010 do SNV (Acesso Oeste de Paranaguá até o porto);
+F-VARAU;snvaux;277APR4;PR;0;5.3;;Acesso BR-277 (ANTT Outros, km 0 a 5,3): segmento 277APR4005 do SNV (Acesso Oeste de Curitiba, ENTR PR-418 à ponte do Rio Barigui);
+F-VCAMPO;derpr;PR-158;PR;200.8;206.34;;Contorno Peabiru (ANTT Outros, km 0 a 6,2): PR-158 km 200,8 a 206,34 no SRE do DER-PR (trechos 158S0100/0110PRC, coincidentes com o contorno 317C0240/0245 de Peabiru, 5,5 km) - atribuição por nome de local, cálculo próprio;
+F-RACO;ignorar;BR-393;RJ;101.9;166.6;;ANTT km 101,9 a 166,6, mas no SNV o km 101,9 a 105,3 cai no trecho estadual junto à divisa RJ/MG de Pirapetinga (43 km a leste, fora do traçado da concessão);
+F-RACO;snv;BR-393;RJ;105.3;166.6;;Rodovia do Aço: BR-393 da divisa MG/RJ em Além Paraíba (km 105,3 do SNV) ao km 166,6 da ANTT (aproximação: o km 101,9 da ANTT não corresponde ao início do eixo no SNV, cálculo próprio);
+MS-W306;agesul;MS-306;MS;0;218.62;;Way 306 (AGEMS): MS-306 inteira no SRE/2024 da AGESUL, km 0 (divisa GO/MS, Mineiros) a 218,62 (entr. BR-158, Cassilândia). O trecho da BR-359 do contrato é coincidente com a MS-306 (km 2,5-18,1);
+MS-W112;agesul;MS-112;MS;0;200.86;;Way 112 (AGEMS): MS-112 inteira no SRE/2024 da AGESUL, entr. BR-158 (Três Lagoas) a entr. BR-158 (Cassilândia);
+MS-W112;snv;BR-158;MS;1.1;194.9;;Way 112 (AGEMS): BR-158 delegada, entr. MS-306 (Cassilândia) a entr. MS-444 (Selvíria) no SNV. Total do sistema 412,4 km (Portaria REIDI/MT);
+MS-W112;snv;BR-436;MS;0;18.1;;Way 112 (AGEMS): BR-436 delegada inteira, entr. BR-158 (Aparecida do Taboado) à divisa MS/SP;
+MS-CEL;snv;BR-262;MS;0;328.2;;Rota da Celulose (briefing do Ministério dos Transportes, 20/03/2025): BR-262 da divisa SP/MS (ponte s/ Rio Paraná) à entr. BR-163(A) em Campo Grande, 328,2 km;
+MS-CEL;snv;BR-267;MS;0;248.1;;Rota da Celulose: BR-267 da divisa SP/MS (ponte s/ Rio Paraná) à entr. BR-163(A) em Nova Alvorada do Sul, 248,1 km;
+MS-CEL;agesul;MS-040;MS;0;226.33;;Rota da Celulose: MS-040 do anel rodoviário de Campo Grande à entr. MS-338(B), após o contorno de Santa Rita do Pardo (227,2 km no briefing);
+MS-CEL;agesul;MS-338;MS;286.11;346.27;;Rota da Celulose: MS-338 da entr. MS-040(B), após o contorno de Santa Rita do Pardo, à entr. MS-395 (59,1 km no briefing);
+MS-CEL;agesul;MS-395;MS;65.36;73.09;;Rota da Celulose: MS-395 da entr. BR-267 (Bataguassu) à entr. MS-338 (7,7 km no briefing);
+MT-L1;osm;MT-160|MT-220|MT-242|MT-338;MT;;;;Lote 1 MT (Vale do Arinos): MT-160/220/242/338 entre Juara, Itanhangá e Ana Terra (237,59 km no edital), OpenStreetMap na caixa do lote;-12.95,-57.55,-11.05,-56.20
+MT-L2;osm;MT-010|MT-160|MT-235|MT-249|MT-480;MT;;;;Lote 2 MT (Rota da Produção): MT-010/160/235/249/480 entre Nova Mutum, São José do Rio Claro e Campo Novo do Parecis (418,56 km no edital), OpenStreetMap na caixa do lote;-14.35,-58.05,-13.15,-55.95
+MT-L5;osm;MT-020|MT-326;MT;;;;Lote 5 MT (CS Rota da Integração): MT-020 Paranatinga-Canarana (279,78 km) e MT-326 entr. BR-158-entr. MT-020 (28,59 km), DF 2025 da SPE, OpenStreetMap na caixa do lote;-14.55,-54.15,-13.25,-52.10
+MT-L6;osm;MT-020|MT-140|MT-225|MT-244|MT-251;MT;;;;Lote 6 MT (Rota Multimodal): MT-020/140/225/244/251 entre Chapada dos Guimarães, Santa Rita do Trivelato, Vera e Sinop (634,35 km no edital), OpenStreetMap na caixa do lote;-15.55,-56.10,-11.80,-54.60
+MT-L8;osm;MT-170|MT-220|MT-320;MT;;;;Lote 8 MT (Rota Juruena): MT-170/220/320 entre Juara, Brasnorte, Castanheira e Juína (344,15 km no edital), OpenStreetMap na caixa do lote;-12.40,-59.10,-10.90,-57.55
+PI-TCER;osm;PI-397|PI-262;PI;;;;Transcerrados (PI): PI-397 e PI-262 na região de Uruçuí/Gurguéia (276,8 km), OpenStreetMap na caixa do lote;-9.60,-46.20,-7.00,-43.90
