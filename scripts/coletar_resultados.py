@@ -589,6 +589,11 @@ def main() -> int:
     hoje = date.fromisoformat(args.hoje) if args.hoje else datetime.now(BRT).date()
     alvo = lotes_alvo(hoje)
     res, prop = ler_estado()
+    if ARQ_HIST.exists() and len(res):   # lote histórico retirado da curadoria sai também do estado do coletor
+        ids_hist = set(pd.read_csv(ARQ_HIST, sep=";", dtype=str, keep_default_na=False).get("id_pipeline", []))
+        fora = res.origem.eq("histórico") & ~res.id_pipeline.isin(ids_hist)
+        res = res[~fora]
+        prop = prop[prop.id_pipeline.isin(set(res.id_pipeline)) | ~prop.id_pipeline.str.startswith("H-")]
     estado = {r.id_pipeline: r._asdict() for r in res.itertuples(index=False)}
     log: dict = {"executado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"), "hoje": hoje.isoformat()}
     noticias_log: list = []
