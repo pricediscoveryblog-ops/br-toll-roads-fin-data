@@ -329,6 +329,13 @@ def tracados_osm(comp: pd.DataFrame, log: list) -> list[dict]:
     from gerar_pipeline import bbox, linhas_osm, overpass  # import tardio: gerar_pipeline importa este módulo
     pedidos = [([x.strip() for x in r.rodovia.split("|") if x.strip()], bbox(r.bbox)) for r in osm.itertuples()]
     elems = overpass(pedidos, log)
+    anteriores = defaultdict(list)   # reserva: traçados OSM da execução anterior, se o Overpass falhar ou vier vazio
+    try:
+        for f in json.loads(SAIDA.read_text(encoding="utf-8")).get("features", []):
+            if f["properties"].get("preliminar"):
+                anteriores[f["properties"]["id_concessao"]].append(f)
+    except Exception:  # noqa: BLE001
+        pass
     feats = []
     for r, (refs, caixa) in zip(osm.itertuples(), pedidos):
         tot = 0.0
@@ -342,6 +349,10 @@ def tracados_osm(comp: pd.DataFrame, log: list) -> list[dict]:
             f["properties"]["preliminar"] = True
             tot += f["properties"]["km_tracado"]
             feats.append(f)
+        if not tot and anteriores.get(r.id_concessao):
+            feats += anteriores[r.id_concessao]
+            log.append(f"OSM {r.id_concessao}: sem resposta do Overpass, mantido o traçado da execução anterior")
+            continue
         log.append(f"OSM {r.id_concessao}: {tot:,.0f} km desenhados")
     return feats
 
