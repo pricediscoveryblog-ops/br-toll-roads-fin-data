@@ -465,7 +465,7 @@ def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=N
                                customdata=d[["agencia", "vencedor"]].values,
                                hovertemplate="%{y}<br>%{customdata[0]}<br>Propostas: %{x}<br>Vencedor: %{customdata[1]}<extra></extra>"))
         fig.add_vline(x=bn.n_prop_n.mean(), line_dash="dot", annotation_text=f"média {bn.n_prop_n.mean():.1f}".replace(".", ","),
-                      annotation_position="top")
+                      annotation_position="bottom right")
         fig.update_layout(height=max(430, 22 * len(d) + 90), margin=dict(t=40, b=10, r=30), xaxis_title="Nº de propostas",
                           xaxis_side="top", bargap=0.25)
         fig.update_yaxes(autorange="reversed", automargin=True, tickfont=dict(size=11))
@@ -501,13 +501,21 @@ def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=N
         return
     unid = "p.p." if col != "desc_vencedor" else "%"
     if ag2 == "Lote":
-        d = bd.sort_values(col, ascending=False)
-        fig = go.Figure(go.Bar(x=d.rotulo, y=d[col], text=[f"{v:.2f}".replace(".", ",") for v in d[col]],
-                               textposition="outside", customdata=d[["vencedor", "n_prop_n"]].values,
-                               hovertemplate="%{x}<br>%{y:.2f} " + unid + "<br>Vencedor: %{customdata[0]}"
+        # barras horizontais, do maior valor (no topo) ao menor: com todos os anos a altura cresce com o nº de leilões
+        d = bd.sort_values([col, "rotulo"], ascending=[False, True]).copy()
+        rep = d.groupby("rotulo").cumcount()
+        d["rot_y"] = [r if k == 0 else f"{r} [{k + 1}]" for r, k in zip(d.rotulo, rep)]   # rótulo repetido não funde barras
+        fig = go.Figure(go.Bar(y=d.rot_y, x=d[col], orientation="h", text=[f"{v:.2f}".replace(".", ",") for v in d[col]],
+                               textposition="outside", cliponaxis=False,
+                               marker_color=d.agencia.map(COR_AGENCIA).fillna("#7f7f7f"),
+                               customdata=d[["vencedor", "n_prop_n", "agencia"]].values,
+                               hovertemplate="%{y}<br>%{customdata[2]}<br>%{x:.2f} " + unid + "<br>Vencedor: %{customdata[0]}"
                                              "<br>Propostas: %{customdata[1]}<extra></extra>"))
-        fig.add_hline(y=bd[col].mean(), line_dash="dot", annotation_text=f"média {bd[col].mean():.2f}".replace(".", ","))
-        fig.update_layout(height=430, margin=dict(t=30, b=10), yaxis_title=f"{med} ({unid})", xaxis_tickangle=-45)
+        fig.add_vline(x=bd[col].mean(), line_dash="dot", annotation_text=f"média {bd[col].mean():.2f}".replace(".", ","),
+                      annotation_position="bottom right")
+        fig.update_layout(height=max(430, 22 * len(d) + 90), margin=dict(t=40, b=10, r=40), xaxis_title=f"{med} ({unid})",
+                          xaxis_side="top", bargap=0.25)
+        fig.update_yaxes(autorange="reversed", automargin=True, tickfont=dict(size=11))
         st.plotly_chart(fig, width="stretch")
     else:
         k = AGRUP[ag2]
