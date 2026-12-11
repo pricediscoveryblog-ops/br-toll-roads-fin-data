@@ -454,13 +454,21 @@ def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=N
     if bn.empty:
         pass
     elif ag == "Lote":
-        d = bn.sort_values("data")
-        fig = go.Figure(go.Bar(x=d.rotulo, y=d.n_prop_n, text=d.n_prop_n.astype(int), textposition="outside",
+        # barras horizontais, uma linha por leilão (do mais antigo, no topo, ao mais recente): com todos os anos
+        # selecionados a altura cresce com o nº de leilões em vez de espremer as barras na largura da tela
+        d = bn.sort_values(["data", "rotulo"]).copy()
+        rep = d.groupby("rotulo").cumcount()
+        d["rot_y"] = [r if k == 0 else f"{r} [{k + 1}]" for r, k in zip(d.rotulo, rep)]   # rótulo repetido não funde barras
+        fig = go.Figure(go.Bar(y=d.rot_y, x=d.n_prop_n, orientation="h", text=d.n_prop_n.astype(int),
+                               textposition="outside", cliponaxis=False,
                                marker_color=d.agencia.map(COR_AGENCIA).fillna("#7f7f7f"),
                                customdata=d[["agencia", "vencedor"]].values,
-                               hovertemplate="%{x}<br>%{customdata[0]}<br>Propostas: %{y}<br>Vencedor: %{customdata[1]}<extra></extra>"))
-        fig.add_hline(y=bn.n_prop_n.mean(), line_dash="dot", annotation_text=f"média {bn.n_prop_n.mean():.1f}".replace(".", ","))
-        fig.update_layout(height=430, margin=dict(t=30, b=10), yaxis_title="Nº de propostas", xaxis_tickangle=-45)
+                               hovertemplate="%{y}<br>%{customdata[0]}<br>Propostas: %{x}<br>Vencedor: %{customdata[1]}<extra></extra>"))
+        fig.add_vline(x=bn.n_prop_n.mean(), line_dash="dot", annotation_text=f"média {bn.n_prop_n.mean():.1f}".replace(".", ","),
+                      annotation_position="top")
+        fig.update_layout(height=max(430, 22 * len(d) + 90), margin=dict(t=40, b=10, r=30), xaxis_title="Nº de propostas",
+                          xaxis_side="top", bargap=0.25)
+        fig.update_yaxes(autorange="reversed", automargin=True, tickfont=dict(size=11))
     else:
         k = AGRUP[ag]
         e = _explode(bn, k)
