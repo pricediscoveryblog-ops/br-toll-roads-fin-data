@@ -12,14 +12,14 @@ H-ANTT-RIOVAL;1;EcoRodovias;proposta escrita;3.11;% de desconto;sim
 H-MG-TRIANGULO;1;Consórcio Infraestrutura MG (EPR);proposta escrita;0.10;% de desconto;sim
 H-RS-BLOCO3;1;Consórcio Integrasul;proposta escrita;1.30;% de desconto;sim
 H-ANTT-PONTE1994;1;Consórcio Andrade Gutierrez/Camargo Corrêa (Ponte S.A.);proposta escrita;61.00;% de desconto;sim
-H-ANTT-PONTE1994;2;Cowan/Mirak;proposta escrita;48.00;% de desconto;
-H-ANTT-PONTE1994;3;Queiroz Galvão;proposta escrita;43.00;% de desconto;
-H-ANTT-PONTE1994;4;Dragados/Mendes Júnior;proposta escrita;43.00;% de desconto;
-H-ANTT-PONTE1994;5;Odebrecht;proposta escrita;42.00;% de desconto;
-H-ANTT-PONTE1994;6;Carioca/EIT;proposta escrita;31.00;% de desconto;
-H-ANTT-PONTE1994;7;Constran;proposta escrita;18.00;% de desconto;
-H-ANTT-PONTE1994;8;C.R.Almeida/Beter;proposta escrita;17.50;% de desconto;
-H-ANTT-PONTE1994;9;OAS/Techint/Ultratec;proposta escrita;10.50;% de desconto;
+H-ANTT-PONTE1994;2;Cowan/Mirak [estimativa];proposta escrita;48.00;% de desconto;
+H-ANTT-PONTE1994;3;Queiroz Galvão [estimativa];proposta escrita;43.00;% de desconto;
+H-ANTT-PONTE1994;4;Dragados/Mendes Júnior [estimativa];proposta escrita;43.00;% de desconto;
+H-ANTT-PONTE1994;5;Odebrecht [estimativa];proposta escrita;42.00;% de desconto;
+H-ANTT-PONTE1994;6;Carioca/EIT [estimativa];proposta escrita;31.00;% de desconto;
+H-ANTT-PONTE1994;7;Constran [estimativa];proposta escrita;18.00;% de desconto;
+H-ANTT-PONTE1994;8;C.R.Almeida/Beter [estimativa];proposta escrita;17.50;% de desconto;
+H-ANTT-PONTE1994;9;OAS/Techint/Ultratec [estimativa];proposta escrita;10.50;% de desconto;
 H-ANTT-2007-TBRA;1;Consórcio BRVias;proposta escrita;40.00;% de desconto;sim
 H-ANTT-2007-TBRA;2;Consórcio Acciona;proposta escrita;27.74;% de desconto;
 H-ANTT-2007-TBRA;3;Consórcio Cegems;proposta escrita;26.98;% de desconto;
@@ -164,22 +164,22 @@ H-ANTT-2021-RIOSP;2;Ecorodovias;proposta escrita;10.60;% de desconto;
 H-ANTT-2025-SAOBORJA;1;CS Infra (Simpar);proposta escrita;26602000;US$;sim
 H-ANTT-2025-SAOBORJA;2;Plus Byte SRL (1º colocado, desclassificado);proposta escrita;29000000.00;US$;
 H-SP-2008-RAPOSO;1;Consórcio Invepar OAS (CART);proposta escrita;16.11;% de desconto;sim
-H-SP-2008-RAPOSO;2;Triunfo;proposta escrita;5.00;% de desconto;
+H-SP-2008-RAPOSO;2;Triunfo [estimativa];proposta escrita;5.00;% de desconto;
 H-SP-2008-RONDONO;1;BRVias (ViaRondon);proposta escrita;40.59;% de desconto;sim
-H-SP-2008-RONDONO;2;Triunfo;proposta escrita;40.00;% de desconto;
-H-SP-2008-RONDONO;3;Invepar;proposta escrita;30.11;% de desconto;
-H-SP-2008-RONDONO;4;Cibe;proposta escrita;28.20;% de desconto;
-H-SP-2008-RONDONO;5;AutoRondon;proposta escrita;22.30;% de desconto;
-H-SP-2008-RONDONO;6;Cegems;proposta escrita;18.00;% de desconto;
-H-SP-2008-RONDONO;7;Odebrecht;proposta escrita;10.01;% de desconto;
+H-SP-2008-RONDONO;2;Triunfo [estimativa];proposta escrita;40.00;% de desconto;
+H-SP-2008-RONDONO;3;Invepar [estimativa];proposta escrita;30.11;% de desconto;
+H-SP-2008-RONDONO;4;Cibe [estimativa];proposta escrita;28.20;% de desconto;
+H-SP-2008-RONDONO;5;AutoRondon [estimativa];proposta escrita;22.30;% de desconto;
+H-SP-2008-RONDONO;6;Cegems [estimativa];proposta escrita;18.00;% de desconto;
+H-SP-2008-RONDONO;7;Odebrecht [estimativa];proposta escrita;10.01;% de desconto;
 H-SP-2008-RONDONL;1;Consórcio Brasinfra (Equipav e Ascendi) - Rodovias do Tietê;proposta escrita;13.09;% de desconto;sim
-H-SP-2008-RONDONL;2;BR Vias SP;proposta escrita;3.28;% de desconto;
+H-SP-2008-RONDONL;2;BR Vias SP [estimativa];proposta escrita;3.28;% de desconto;
 H-SP-2008-AYRTON;1;Primav Ecorodovias;proposta escrita;45.42;% de desconto;sim
 H-SP-2008-AYRTON;2;Triunfo (não pagou a outorga);proposta escrita;54.99;% de desconto;
-H-SP-2008-AYRTON;3;BR Vias;proposta escrita;28.28;% de desconto;
-H-SP-2008-AYRTON;4;Invepar;proposta escrita;26.11;% de desconto;
-H-SP-2008-AYRTON;5;CCR;proposta escrita;11.20;% de desconto;
-H-SP-2008-AYRTON;6;Cibe;proposta escrita;11.00;% de desconto;
+H-SP-2008-AYRTON;3;BR Vias [estimativa];proposta escrita;28.28;% de desconto;
+H-SP-2008-AYRTON;4;Invepar [estimativa];proposta escrita;26.11;% de desconto;
+H-SP-2008-AYRTON;5;CCR [estimativa];proposta escrita;11.20;% de desconto;
+H-SP-2008-AYRTON;6;Cibe [estimativa];proposta escrita;11.00;% de desconto;
 H-SP-2014-TAMOIOS;1;Queiroz Galvão;proposta escrita;100.00;% de desconto na contraprestação/aporte (PPP);sim
 H-SP-2014-TAMOIOS;2;Consórcio Via Nova Tamoios (Ecorodovias);proposta escrita;75.00;% de desconto na contraprestação/aporte (PPP);
 H-SP-2017-CALCADOS;1;Arteris;proposta escrita;1213000000;R$;sim
