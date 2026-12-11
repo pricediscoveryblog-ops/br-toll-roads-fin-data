@@ -1,5 +1,5 @@
 {
- "executado_em": "2026-12-11T13:45:07+00:00",
+ "executado_em": "2026-12-11T18:03:36+00:00",
  "hoje": "2026-12-11",
  "_b3": [
   "B3: 9 notícias na lista, 2 de leilões"
@@ -295,6 +295,8 @@
   "  lido: 0 propostas, vencedor='EPR Participações S.A', final=22.53, inabilitado=False | trecho:  da Agência Nacional de Transportes Terrestres (ANTT), consigna o resultado da análise e julgamento dos Documentos de Qualificação apresentados pela Proponente Vencedora no Leilão do Edital do Processo Competitivo no 01/2026. Conforme apresentado na Ata de Abertura dos Envelopes e Divulgação do Resultado do Processo Competitivo no 01/2026, o Diretor da Sessão Pública de Leilão declarou como vencedora do certame a proponente EPR Participações S.A., considerando o valor de desconto final ofertado de 22,53% sobre a Tarifa Básica de Pedágio. Assim, em atendimento ao cronograma do Edital (Anexo 02), a proponente vencedora teve até o dia trinta de julho de dois mil e vinte e seis para realizar a entrega dos Documentos de Qualificação de forma eletrônica, por meio do sistema eletrônico da B3, o q"
  ],
  "H-ANTT-VIABRASIL": [
+  "erro ao abrir https://www.gov.br/antt/pt-br/assuntos/rodovias/reestruturacao-de-contratos-de-concessao/BR-163-230-PA-MT%20-%20Via%20Brasil/copy_of_processo%20competitivo/edital-e-anexos: HTTP Error 502: Bad Gateway",
+  "erro ao abrir https://www.gov.br/antt/pt-br/assuntos/rodovias/reestruturacao-de-contratos-de-concessao/BR-163-230-PA-MT%20-%20Via%20Brasil/copy_of_processo%20competitivo/estudos-de-viabilidade: HTTP Error 503: Backend fetch failed",
   "12 páginas lidas, 3 atas",
   "ata: ATA DE ABERTURA DE ENVELOPES E DIVULGAÇÃO DO RESULTADO DO PROCESSO COMPETITIVO (4151 caracteres) https://www.gov.br/antt/pt-br/assuntos/rodovias/reestruturacao-de-contratos-de-concessao/BR-163-230-PA-MT%20-%20Via%20Brasil/copy_of_processo%20competitivo/comissao-de-processo-competitivo/ata-de-abertura-de-envelopes-e-divulgacao-do-resultado-do-processo-competitivo",
   "  lido: 1 propostas, vencedor='Conasa Infraestrutura S.A', final=None, inabilitado=False | trecho: o, à abertura do envelope contendo a Proposta Econômica Escrita, em sessão pública, por meio do sistema eletrônico da B3, pelo Diretor da Sessão Pública de Leilão da B3 S.A. Após a abertura do envelope da Proposta Econômica Escrita, verificou-se o desconto ofertado sobre a Tarifa Básica de Pedágio, correspondente a 0,01%. Diante disso, o Diretor da Sessão Pública de Leilão declarou como vencedora do certame a proponente Conasa Infraestrutura S.A., com a manutenção da titularidade da vencedora sobre a totalidade das ações da Concessionária, em virtude do desconto ofertado de 0,01%, sobre a Tarifa Básica de Pedágio, sem previsão de aporte financeiro. As vias eletrônicas dos Volumes 1 e 2 entregues permanecem em posse da Comissão do Processo Competitivo para a respectiva análise, enquanto o V",

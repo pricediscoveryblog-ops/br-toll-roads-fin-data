@@ -1,8 +1,8 @@
 id_pipeline;origem;orgao;tipo;lote;rodovias;ufs;extensao_km;data_leilao;situacao_leilao;vencedor;criterio;oferta_vencedora;unidade;aporte_rs;n_proponentes;segundo_colocado;oferta_segundo;fonte_ata;fonte_b3;url_projeto;verificado_em;primeira_deteccao;obs
 H-ANTT-PONTE1994;histórico;DNER (hoje ANTT);nova;Ponte Rio-Niterói (1ª concessão);BR-101;RJ;13.2;1994-09-19;sem confirmação;;;;;;;;;;;;2026-12-11;;
 H-ANTT-DUTRA1995;histórico;DNER (hoje ANTT);nova;Rodovia Presidente Dutra (1ª concessão);BR-116;RJ/SP;402.0;1995-06-08;sem confirmação;;;;;;;;;;;;2026-12-11;;
+H-ANTT-CRT1995;histórico;DNER (hoje ANTT);nova;Rio - Teresópolis - Além Paraíba;BR-116;RJ;142.5;1995-08-21;sem confirmação;;;;;;;;;;;;2026-12-11;;
 H-ANTT-CONCER1995;histórico;DNER (hoje ANTT);nova;Juiz de Fora - Rio (1ª concessão);BR-040;MG/RJ;179.9;1995-10-31;sem confirmação;;;;;;;;;;;;2026-12-11;;
-H-ANTT-CRT1995;histórico;DNER (hoje ANTT);nova;Rio - Teresópolis - Além Paraíba;BR-116;RJ;142.5;1995-11-22;sem confirmação;;;;;;;;;;;;2026-12-11;;
 H-RJ-1996-VIALAGOS;histórico;AGETRANSP (RJ);nova;RJ-124 Via Lagos;RJ-124;RJ;;1996-06-30;sem confirmação;;;;;;;;;;;;2026-12-11;;
 H-ANTT-CONCEPA1997;histórico;DNER (hoje ANTT);nova;Osório - Porto Alegre (Freeway);BR-290/116;RS;121.0;1997-03-04;sem confirmação;;;;;;;;;;;;2026-12-11;;
 H-PR-1997-L1;histórico;DER-PR (Anel de Integração, hoje AGEPAR);nova;Anel de Integração - Lote 1 (Econorte);;PR;;1997-11-14;sem confirmação;;;;;;;;;;;;2026-12-11;;
