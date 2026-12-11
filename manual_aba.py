@@ -8,7 +8,7 @@ Texto em raw strings: "R\\$" evita que o Streamlit leia pares de "$" como LaTeX.
 INTRO = r"""
 O **BR Toll Roads Fin Data** reúne, em um só lugar, dados públicos de tráfego, financeiro, dívida, prazos contratuais e
 estrutura societária das SPEs de concessões rodoviárias brasileiras — federais (ANTT, incluindo os lotes do Paraná),
-São Paulo (ARTESP), Minas Gerais (Agência Minas/Artemig), Mato Grosso do Sul (AGEMS) e Rio Grande do Sul (AGERGS) —,
+São Paulo (ARTESP), Minas Gerais (Agência Minas/Artemig), Mato Grosso do Sul (AGEMS), Rio Grande do Sul (AGERGS), Mato Grosso (AGER-MT) e Piauí (ARSEPI) —,
 além do pipeline de novos leilões, curvas de juros e indicadores macro.
 
 **Como ler este manual.** Cada aba tem três blocos: *o que mostra*, *como usar* (controles) e *análises possíveis*.
@@ -23,10 +23,10 @@ Os filtros da barra lateral valem para **todas as abas**.
 | Controle | O que faz |
 |---|---|
 | **Mês de referência do tráfego** | Último mês da janela de 12 meses (LTM) do tráfego. Meses posteriores ficam fora. Mostra quantas SPEs têm série até aquele mês. Escolha um fim de trimestre (mar/jun/set/dez) para casar o tráfego com o LTM dos ITRs da CVM. |
-| **Agência** | ANTT, ARTESP, Artemig, AGEMS, AGERGS. |
+| **Agência** | ANTT, ARTESP, Artemig, AGEMS, AGERGS, AGER-MT, ARSEPI. |
 | **Região** | Regiões do Brasil (pela UF principal da SPE). |
 | **Grupo controlador** | Restringe a um ou mais grupos. Com grupo selecionado, os gráficos consolidados passam a empilhar por SPE. |
-| **Esconder SPEs sem tráfego nos últimos 12 meses** | Tira da lista contratos encerrados. SPEs sem série de tráfego publicada (Artemig, AGEMS, AGERGS) continuam. |
+| **Esconder SPEs sem tráfego nos últimos 12 meses** | Tira da lista contratos encerrados. SPEs sem série de tráfego publicada (Artemig, AGEMS, AGERGS, AGER-MT, ARSEPI) continuam. |
 
 O rodapé da barra avisa quais SPEs do filtro ainda não publicaram o mês de referência: nas métricas por SPE, o LTM delas
 vai até o último mês publicado; nos consolidados de janela única, elas ficam fora.
@@ -238,9 +238,9 @@ METODOLOGIA_FONTES = r"""
 | Tráfego federal (veículos equivalentes por praça e mês) | ANTT — Dados Abertos (volume de tráfego por praça de pedágio) |
 | Tráfego SP (tráfego diário agregado por mês, pagante) | ARTESP — Dados Abertos |
 | Tráfego divulgado pela concessionária (total da SPE por mês, passeio e comercial, veículos equivalentes) | RI do grupo — Motiva: "Dados e Movimentação nas Concessões", planilhas "Movimentação Mensal"; Ecorodovias: "Comunicado ao Mercado – Desempenho Operacional" (PDF; OCR quando é imagem) (scripts/coletar_trafego_concessionarias.py, semanal) |
-| Tráfego MS e RS | AGEMS e AGERGS não publicam séries em dados abertos; quando há, vem de curadoria (cadastro de tráfego) |
+| Tráfego MS, RS, MT e PI | AGEMS, AGERGS, AGER-MT e ARSEPI não publicam séries em dados abertos; quando há, vem de curadoria (cadastro de tráfego) |
 | Dados econômicos reportados à ANTT | ANTT — Dados Abertos |
-| Cadastro das SPEs, grupo controlador, km, modalidade | Curadoria sobre ANTT, ARTESP, Agência Minas/Artemig, AGEMS, AGERGS e documentos das empresas; grupo marcado "validar" ainda sem documento |
+| Cadastro das SPEs, grupo controlador, km, modalidade | Curadoria sobre ANTT, ARTESP, Agência Minas/Artemig, AGEMS, AGERGS, Sinfra/AGER-MT, Governo do PI e documentos das empresas; grupo marcado "validar" ainda sem documento |
 | Prazos contratuais | Curadoria: ANTT ("Início da Concessão"), ARTESP (mês de início), MG (autorização de início ou FRE), MS/RS (assunção divulgada pela agência ou pelo governo estadual) |
 | Demonstrações financeiras das SPEs | CVM — Dados Abertos (DFP anual e ITR trimestral) |
 | Debêntures (cadastro, saldo, emissão, vencimento, remuneração) | SND — Sistema Nacional de Debêntures |
@@ -257,7 +257,7 @@ METODOLOGIA_FONTES = r"""
 | Pipeline de leilões (cadastro) | ANTT — "Novos projetos de concessão" (Editais = pipeline edital; Estudos em andamento = pipeline estudo); SPI-SP — projetos qualificados do PPI-SP (eixo Rodovias); Ministério dos Transportes (otimizações em estudo) |
 | Resultado dos leilões (propostas, viva-voz, vencedor, aporte) | ANTT — atas da Comissão de Outorga / Comissão de Processo Competitivo na página de cada projeto; B3 — notícias de leilões; curadoria (geo/resultados_curadoria.csv) |
 | Capex/opex/receita/tráfego dos estudos | Páginas dos projetos (totais publicados) e MEF de referência no data room público da ANTT |
-| Traçado das rodovias | DNIT — SNV; ANTT — trechos concedidos (km); ARTESP — malha rodoviária (KMZ); DER-PR (SRE); AGESUL-MS (SRE 2024); DAER/IEDE-RS; OpenStreetMap (traçados preliminares do pipeline) |
+| Traçado das rodovias | DNIT — SNV; ANTT — trechos concedidos (km); ARTESP — malha rodoviária (KMZ); DER-PR (SRE); AGESUL-MS (SRE 2024); DAER/IEDE-RS; OpenStreetMap (traçados preliminares do pipeline e dos lotes estaduais de MT e do PI, sem base oficial aberta com km) |
 """
 
 METODOLOGIA_FORMULAS = r"""

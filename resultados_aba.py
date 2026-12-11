@@ -25,9 +25,10 @@ AGENCIAS = [("antt", "ANTT"), ("dner", "ANTT"), ("artesp", "ARTESP"), ("spi", "A
             ("artemig", "Artemig"), ("der-mg", "Artemig"), ("minas", "Artemig"), ("agems", "AGEMS"), ("agergs", "AGERGS"),
             ("daer", "AGERGS"), ("agepar", "AGEPAR"), ("der-pr", "AGEPAR"), ("arsp", "ARSP"), ("agetransp", "AGETRANSP"),
             ("der-rj", "AGETRANSP"), ("agerba", "AGERBA"), ("arpe", "ARPE"),
-            ("ager-mt", "AGER-MT"), ("sinfra", "AGER-MT")]
+            ("ager-mt", "AGER-MT"), ("sinfra", "AGER-MT"), ("arsepi", "ARSEPI"), ("piaui", "ARSEPI")]
 COR_AGENCIA = {"ANTT": "#1f77b4", "ARTESP": "#ff7f0e", "Artemig": "#2ca02c", "AGEMS": "#9467bd", "AGERGS": "#8c564b",
-               "AGEPAR": "#e377c2", "ARSP": "#17becf", "AGETRANSP": "#bcbd22", "AGERBA": "#d62728", "ARPE": "#393b79", "AGER-MT": "#637939"}
+               "AGEPAR": "#e377c2", "ARSP": "#17becf", "AGETRANSP": "#bcbd22", "AGERBA": "#d62728", "ARPE": "#393b79", "AGER-MT": "#637939",
+               "ARSEPI": "#843c39"}
 GENERICOS = {"consorcio", "grupo", "fundo", "fip", "companhia", "concessionaria", "de", "do", "da", "dos", "das", "e", "s", "a", "sa"}
 GENERICOS_2 = {"concessoes", "participacoes", "infraestrutura", "investimentos", "holding", "ltda", "com", "rodovias"}
 FLAG_LEILAO = "leilão — aguardando homologação"
@@ -543,7 +544,7 @@ def render(st, baixar_botao, grupos=(), grupo_por_id=None) -> None:
     res, prop = carregar()
     st.caption("Resultado dos leilões dos lotes do pipeline e, como histórico, dos leilões de concessões rodoviárias desde a 1ª "
                "etapa federal (1994-95): federais (DNER/ANTT) e estaduais de SP, MG, MS, RS, PR, MT, BA, ES, RJ e PE. A coluna "
-               "Agência mostra o regulador atual do poder concedente (ex.: DNER -> ANTT, DER-PR -> AGEPAR, DAER-RS -> AGERGS, Sinfra-MT -> AGER-MT). "
+               "Agência mostra o regulador atual do poder concedente (ex.: DNER -> ANTT, DER-PR -> AGEPAR, DAER-RS -> AGERGS, Sinfra-MT -> AGER-MT, Governo do PI -> ARSEPI). "
                "Nos leilões antigos a data pode ter só mês ou ano e várias ofertas não foram levantadas (ver Observação). Fontes: atas "
                "da Comissão de Outorga / Comissão de Processo Competitivo nas páginas dos projetos na ANTT (proposta "
                "escrita de cada proponente, viva-voz, vencedor e aporte) e notícias de leilões da B3; para SP "

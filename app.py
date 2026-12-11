@@ -4,7 +4,7 @@ Fontes (todas públicas):
 - Coletor pricediscoveryblog-ops/coletor-concessoes: branch `dados` (tráfego ANTT/ARTESP, praças, dados econômicos
   ANTT), branch `dados-financeiro` (DFP/ITR da CVM das SPEs, provisão de manutenção, debêntures SND/ANBIMA, acionistas
   do FRE) e `cadastro/` na main (cadastro mestre, prazos, acionistas e tráfego por curadoria — este último para as
-  agências sem dados abertos de tráfego: AGEMS/MS e AGERGS/RS).
+  agências sem dados abertos de tráfego: AGEMS/MS, AGERGS/RS, AGER-MT/MT e ARSEPI/PI).
 - Base de séries de juros e macro (repositório universo-setorial, saidas/ na main): ETTJ ANBIMA, macro
   (IPCA, PIB, PTAX) e, enquanto o bloco financeiro não roda, a base de debêntures como reserva.
 Métricas calculadas aqui são marcadas como cálculo próprio.
@@ -312,6 +312,8 @@ def tracados_oficiais(versao: tuple = ()) -> tuple[pd.DataFrame, str]:
             trecho = f"{p['rodovia']}/{p['uf']} km {p['km_ini']:,.1f}–{p['km_fim']:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
         else:
             trecho = f"{p['rodovia']}/{p['uf']}"
+        if p.get("preliminar"):
+            trecho += " — traçado preliminar (OpenStreetMap, cálculo próprio)"
         for c in f["geometry"]["coordinates"]:
             linhas.append({"id_concessao": p["id_concessao"], "path": c, "trecho": trecho, "fonte": p.get("fonte", "")})
     return pd.DataFrame(linhas), str(g.get("snv", ""))
