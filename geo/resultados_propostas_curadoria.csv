@@ -11,6 +11,15 @@ H-MS-CELULOSE;3;Rotas do Brasil;proposta escrita;5.00;% de desconto;
 H-ANTT-RIOVAL;1;EcoRodovias;proposta escrita;3.11;% de desconto;sim
 H-MG-TRIANGULO;1;Consórcio Infraestrutura MG (EPR);proposta escrita;0.10;% de desconto;sim
 H-RS-BLOCO3;1;Consórcio Integrasul;proposta escrita;1.30;% de desconto;sim
+H-ANTT-PONTE1994;1;Consórcio Andrade Gutierrez/Camargo Corrêa (Ponte S.A.);proposta escrita;61.00;% de desconto;sim
+H-ANTT-PONTE1994;2;Cowan/Mirak;proposta escrita;48.00;% de desconto;
+H-ANTT-PONTE1994;3;Queiroz Galvão;proposta escrita;43.00;% de desconto;
+H-ANTT-PONTE1994;4;Dragados/Mendes Júnior;proposta escrita;43.00;% de desconto;
+H-ANTT-PONTE1994;5;Odebrecht;proposta escrita;42.00;% de desconto;
+H-ANTT-PONTE1994;6;Carioca/EIT;proposta escrita;31.00;% de desconto;
+H-ANTT-PONTE1994;7;Constran;proposta escrita;18.00;% de desconto;
+H-ANTT-PONTE1994;8;C.R.Almeida/Beter;proposta escrita;17.50;% de desconto;
+H-ANTT-PONTE1994;9;OAS/Techint/Ultratec;proposta escrita;10.50;% de desconto;
 H-ANTT-2007-TBRA;1;Consórcio BRVias;proposta escrita;40.00;% de desconto;sim
 H-ANTT-2007-TBRA;2;Consórcio Acciona;proposta escrita;27.74;% de desconto;
 H-ANTT-2007-TBRA;3;Consórcio Cegems;proposta escrita;26.98;% de desconto;
@@ -154,7 +163,23 @@ H-ANTT-2021-RIOSP;1;CCR;proposta escrita;15.31;% de desconto;sim
 H-ANTT-2021-RIOSP;2;Ecorodovias;proposta escrita;10.60;% de desconto;
 H-ANTT-2025-SAOBORJA;1;CS Infra (Simpar);proposta escrita;26602000;US$;sim
 H-ANTT-2025-SAOBORJA;2;Plus Byte SRL (1º colocado, desclassificado);proposta escrita;29000000.00;US$;
-H-SP-2008-AYRTON;2;TPI - Triunfo Participações (1º colocado, perdeu o direito);proposta escrita;59.65;% de desconto;
+H-SP-2008-RAPOSO;1;Consórcio Invepar OAS (CART);proposta escrita;16.11;% de desconto;sim
+H-SP-2008-RAPOSO;2;Triunfo;proposta escrita;5.00;% de desconto;
+H-SP-2008-RONDONO;1;BRVias (ViaRondon);proposta escrita;40.59;% de desconto;sim
+H-SP-2008-RONDONO;2;Triunfo;proposta escrita;40.00;% de desconto;
+H-SP-2008-RONDONO;3;Invepar;proposta escrita;30.11;% de desconto;
+H-SP-2008-RONDONO;4;Cibe;proposta escrita;28.20;% de desconto;
+H-SP-2008-RONDONO;5;AutoRondon;proposta escrita;22.30;% de desconto;
+H-SP-2008-RONDONO;6;Cegems;proposta escrita;18.00;% de desconto;
+H-SP-2008-RONDONO;7;Odebrecht;proposta escrita;10.01;% de desconto;
+H-SP-2008-RONDONL;1;Consórcio Brasinfra (Equipav e Ascendi) - Rodovias do Tietê;proposta escrita;13.09;% de desconto;sim
+H-SP-2008-RONDONL;2;BR Vias SP;proposta escrita;3.28;% de desconto;
+H-SP-2008-AYRTON;1;Primav Ecorodovias;proposta escrita;45.42;% de desconto;sim
+H-SP-2008-AYRTON;2;Triunfo (não pagou a outorga);proposta escrita;54.99;% de desconto;
+H-SP-2008-AYRTON;3;BR Vias;proposta escrita;28.28;% de desconto;
+H-SP-2008-AYRTON;4;Invepar;proposta escrita;26.11;% de desconto;
+H-SP-2008-AYRTON;5;CCR;proposta escrita;11.20;% de desconto;
+H-SP-2008-AYRTON;6;Cibe;proposta escrita;11.00;% de desconto;
 H-SP-2014-TAMOIOS;1;Queiroz Galvão;proposta escrita;100.00;% de desconto na contraprestação/aporte (PPP);sim
 H-SP-2014-TAMOIOS;2;Consórcio Via Nova Tamoios (Ecorodovias);proposta escrita;75.00;% de desconto na contraprestação/aporte (PPP);
 H-SP-2017-CALCADOS;1;Arteris;proposta escrita;1213000000;R$;sim
@@ -163,10 +188,17 @@ H-SP-2018-RODOANELN;1;Ecorodovias;proposta escrita;883000000;R$;sim
 H-SP-2018-RODOANELN;2;Autostrade Concessões e Participações Brasil (Atlantia);proposta escrita;517851056.00;R$;
 H-SP-2020-PIPA;1;Consórcio Infraestrutura Brasil (Pátria e GIC);proposta escrita;1100000000;R$;sim
 H-SP-2020-PIPA;2;Ecorodovias;proposta escrita;527050000.00;R$;
+H-MG-2018-BR135;1;Ecorodovias;proposta escrita;2060000000;R$;sim
+H-MG-2018-BR135;2;Consórcio Minas Itália;proposta escrita;1201000000.00;R$;
+H-MG-2018-BR135;3;Consórcio Nova MG;proposta escrita;858400000.00;R$;
 H-MG-2022-RODOANELBH;1;INC S.p.A.;proposta escrita;12.14;% de desconto na contraprestação/aporte (PPP);sim
 H-MG-2022-RODOANELBH;2;Consórcio CRCC e China Railway 20th Bureau;proposta escrita;10.20;% de desconto na contraprestação/aporte (PPP);
 H-MS-2019-MS306;1;Consórcio Way-306;proposta escrita;605306000;R$;sim
 H-MS-2019-MS306;2;Consórcio Via Brasil MS-306 (Conasa);proposta escrita;100000000.00;R$;
+H-MT-2025-L1;2;V.F. Gomes Participações (inabilitada);proposta escrita;8.50;;
+H-MT-2025-L6B;1;Rota Multimodal CS Infra (CS Infra 80%, MTSUL 15%, Triunfo 5%);proposta escrita;13.31;% de desconto;sim
+H-MT-2025-L6B;2;RDG Sinop (Terracom, Kamilos, Estrutural, Ellenco, Vale do Rio Novo) - inabilitada;proposta escrita;13.81;% de desconto;
+H-MT-2025-L6B;3;Consórcio Nova MT - Rota Multimodal Nova MT (Neo Invest, Guaxe, Galápagos);proposta escrita;8.49;% de desconto;
 H-SP-NOROESTE;3;Infraestrutura Brasil Holding XXI;proposta escrita;321300000.00;R$;
 H-SP-LITORAL;1;Consórcio Novo Litoral;proposta escrita;10.17;% de desconto na contraprestação/aporte (PPP);sim
 H-SP-LITORAL;2;Acciona;proposta escrita;1.00;% de desconto na contraprestação/aporte (PPP);
