@@ -1400,7 +1400,10 @@ with aba_mapa:
             from urllib.parse import unquote as _unq
             _cad_slug = {_unq(s_).strip(): st_ for s_, st_ in zip(pipe_cad.slug_antt, pipe_cad.status) if s_}
             _novos = [v["nome"] for k, v in pipe_mon["projetos"].items() if k not in _cad_slug]
-            _mud = [v["nome"] for k, v in pipe_mon["projetos"].items() if k in _cad_slug and _cad_slug[k] != v["grupo"]]
+            # leilão suspenso por curadoria ("[suspenso: ...]" na situação): fica em estudo mesmo listado em Editais na ANTT
+            _susp = {_unq(s_).strip() for s_, sit_ in zip(pipe_cad.slug_antt, pipe_cad.situacao) if s_ and "[suspenso:" in sit_}
+            _mud = [v["nome"] for k, v in pipe_mon["projetos"].items()
+                    if k in _cad_slug and _cad_slug[k] != v["grupo"] and k not in _susp]
             _sairam = [n for k, n in zip(pipe_cad.slug_antt, pipe_cad.lote) if k and _unq(k).strip() not in pipe_mon["projetos"]]
             if _novos or _mud or _sairam:
                 st.warning(f"Página da ANTT lida em {pipe_mon.get('lido_em', '?')} difere do cadastro do pipeline — "

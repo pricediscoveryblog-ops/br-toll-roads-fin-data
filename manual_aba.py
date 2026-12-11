@@ -254,7 +254,7 @@ METODOLOGIA_FONTES = r"""
 | Expectativas | BCB — Sistema de Expectativas de Mercado (Focus), API Olinda |
 | Contas públicas, reservas, balança comercial | BCB — SGS (NFSP, DBGG/DLSP, reservas 13982, BPM6 22708/22709) |
 | Despesas do Governo Central | Tesouro Nacional — Resultado do Tesouro Nacional (RTN) |
-| Pipeline de leilões (cadastro) | ANTT — "Novos projetos de concessão" (Editais = pipeline edital; Estudos em andamento = pipeline estudo); SPI-SP — projetos qualificados do PPI-SP (eixo Rodovias); Ministério dos Transportes (otimizações em estudo) |
+| Pipeline de leilões (cadastro) | ANTT — "Novos projetos de concessão" (Editais = pipeline edital; Estudos em andamento = pipeline estudo); SPI-SP — projetos qualificados do PPI-SP (eixo Rodovias); Ministério dos Transportes (otimizações em estudo). Leilão suspenso ou cancelado volta para pipeline estudo, sem data, até o órgão publicar nova data (curadoria) |
 | Resultado dos leilões (propostas, viva-voz, vencedor, aporte) | ANTT — atas da Comissão de Outorga / Comissão de Processo Competitivo na página de cada projeto; B3 — notícias de leilões; curadoria (geo/resultados_curadoria.csv) |
 | Capex/opex/receita/tráfego dos estudos | Páginas dos projetos (totais publicados) e MEF de referência no data room público da ANTT |
 | Traçado das rodovias | DNIT — SNV; ANTT — trechos concedidos (km); ARTESP — malha rodoviária (KMZ); DER-PR (SRE); AGESUL-MS (SRE 2024); DAER/IEDE-RS; OpenStreetMap (traçados preliminares do pipeline e dos lotes estaduais de MT e do PI, sem base oficial aberta com km) |
