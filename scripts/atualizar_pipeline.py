@@ -15,6 +15,12 @@ O que faz:
 2. Projeto que mudou de grupo (estudo -> edital) -> status atualizado.
 3. Lote com edital -> data do leilão relida da página do projeto ("O leilão está previsto para ... 18 de dezembro de
    2026"); se mudou (adiamento/antecipação), a data é atualizada e a mudança fica registrada na situação.
+4. Lote com edital que a ANTT devolve para "Estudos em andamento" -> volta a estudo (sem data), se a data do leilão já
+   passou ou não está mais na página.
+5. Leilão suspenso/cancelado (curadoria): a situação leva a marca "[suspenso: AAAA-MM-DD]" (data do leilão suspenso),
+   status = estudo e data vazia. Enquanto a marca existir, o robô não devolve o lote para edital por causa da página
+   da ANTT (que costuma demorar a tirar o lote dos Editais). Só volta para edital quando a página do projeto trouxer
+   uma data de leilão NOVA (diferente da suspensa e futura): retomada, com a mudança registrada na situação.
 Nada é apagado: lote que sai da página continua no cadastro (o coletor de resultados decide se o leilão ocorreu).
 Projetos da SPI-SP (ARTESP) continuam por curadoria.
 """
@@ -236,7 +242,19 @@ def main() -> int:
             continue
         i = idx[0]
         r = pipe.loc[i]
-        if r.status != p["status"] and not (r.status == "edital" and p["status"] == "estudo"):
+        susp = re.search(r"\[suspenso: (\d{4}-\d{2}-\d{2})\]", r.situacao)
+        if susp:   # leilão suspenso por curadoria: fica em estudo até a ANTT publicar nova data
+            if p["status"] == "edital" and d and d >= hoje and d.isoformat() != susp.group(1):
+                pipe.loc[i, "status"] = "edital"
+                pipe.loc[i, "data_leilao"] = d.isoformat()
+                pipe.loc[i, "situacao"] = (r.situacao.replace(susp.group(0), "").strip()
+                                           + f" | {hoje:%d/%m/%Y}: leilão retomado, nova data {d.isoformat()} na página da ANTT").strip(" |")
+                mudancas.append(f"retomada: {r.id_pipeline} -> edital, leilão {d.isoformat()}")
+            continue
+        volta_estudo = r.status == "edital" and p["status"] == "estudo" and not (d and d >= hoje - timedelta(days=1))
+        if r.status != p["status"] and (not (r.status == "edital" and p["status"] == "estudo") or volta_estudo):
+            if volta_estudo:
+                pipe.loc[i, "data_leilao"] = ""
             pipe.loc[i, "status"] = p["status"]
             pipe.loc[i, "situacao"] = (r.situacao + f" | {hoje:%d/%m/%Y}: passou para {p['status']} na página da ANTT").strip(" |")
             mudancas.append(f"status: {r.id_pipeline} {r.status} -> {p['status']}")
