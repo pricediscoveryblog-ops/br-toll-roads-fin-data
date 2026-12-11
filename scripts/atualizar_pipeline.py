@@ -211,7 +211,8 @@ def main() -> int:
                 idx = pipe.index[pipe.id_concessao.eq(idc)]
                 if "gov.br/antt" not in pipe.loc[idx[0], "url"]:
                     pipe.loc[idx[0], "url"] = p["url"]
-            elif idc and "id_concessao" in hist and hist.id_concessao.eq(idc).any() and p["status"] == "edital" \
+            elif idc and "id_concessao" in hist and (hist.id_concessao.eq(idc) & hist.get("tipo", "").eq("otimizacao")).any() \
+                    and p["status"] == "edital" \
                     and not (d and d >= hoje):
                 continue   # otimização já leiloada (histórico)
         if len(idx) == 0:
