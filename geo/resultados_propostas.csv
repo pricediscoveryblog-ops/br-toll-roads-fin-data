@@ -1,11 +1,4 @@
 id_pipeline;ordem;proponente;etapa;oferta;unidade;vencedor
-H-ANTT-PRL1;1;Infraestrutura Holding XXI. S.A;proposta escrita;18.25;% de desconto;sim
-H-ANTT-PRL1;2;Consórcio Infraestrutura PR;proposta escrita;8.30;% de desconto;
-H-ANTT-BHJF;1;Consórcio Infraestrutura MG;proposta escrita;11.21;% de desconto;sim
-H-ANTT-BHJF;2;Consórcio Vetor Norte;proposta escrita;0.00;% de desconto;
-H-ANTT-BHJF;3;CCR S.A;proposta escrita;1.00;% de desconto;
-H-ANTT-BR381;1;4UM Fundo De Investimento Em Participações Em Infraestrutura De Responsabilidade Limitada;proposta escrita;0.94;% de desconto;sim
-H-ANTT-BR381;2;Opportunity Dinâmico Fundo De Investimentos Em Participações Multiestratégia Investimento No Exterior S.A;proposta escrita;0.10;% de desconto;
 H-ANTT-CRISTAIS;1;BTG Pactual Infraestrutura III;proposta escrita;7.50;% de desconto;
 H-ANTT-CRISTAIS;2;CCR S.A;proposta escrita;1.75;% de desconto;
 H-ANTT-CRISTAIS;3;Consórcio Nova BR 040;proposta escrita;9.09;% de desconto;
@@ -14,6 +7,13 @@ H-ANTT-ZEBU;1;Rotas do Brasil S.A;proposta escrita;11.78;% de desconto;sim
 H-ANTT-ZEBU;2;BTG Pactual Infraestrutura III;proposta escrita;8.00;% de desconto;
 H-ANTT-ZEBU;1;Rotas do Brasil S.A;viva-voz (oferta final);15.30;% de desconto;sim
 H-ANTT-ZEBU;2;BTG Pactual Infraestrutura III;viva-voz (oferta final);15.20;% de desconto;
+H-ANTT-PRL1;1;Infraestrutura Holding XXI. S.A;proposta escrita;18.25;% de desconto;sim
+H-ANTT-PRL1;2;Consórcio Infraestrutura PR;proposta escrita;8.30;% de desconto;
+H-ANTT-BHJF;1;Consórcio Infraestrutura MG;proposta escrita;11.21;% de desconto;sim
+H-ANTT-BHJF;2;Consórcio Vetor Norte;proposta escrita;0.00;% de desconto;
+H-ANTT-BHJF;3;CCR S.A;proposta escrita;1.00;% de desconto;
+H-ANTT-BR381;1;4UM Fundo De Investimento Em Participações Em Infraestrutura De Responsabilidade Limitada;proposta escrita;0.94;% de desconto;sim
+H-ANTT-BR381;2;Opportunity Dinâmico Fundo De Investimentos Em Participações Multiestratégia Investimento No Exterior S.A;proposta escrita;0.10;% de desconto;
 H-ANTT-PRL3;1;CCR S.A;proposta escrita;21.10;% de desconto;sim
 H-ANTT-PRL3;2;Consórcio Paraná 4um Opportunity;proposta escrita;16.42;% de desconto;
 H-ANTT-PRL3;3;Consórcio Infraestrutura PR;proposta escrita;24.18;% de desconto;
