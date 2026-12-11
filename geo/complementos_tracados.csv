@@ -56,9 +56,9 @@ MS-CEL;snv;BR-267;MS;0;248.1;;Rota da Celulose: BR-267 da divisa SP/MS (ponte s/
 MS-CEL;agesul;MS-040;MS;0;226.33;;Rota da Celulose: MS-040 do anel rodoviário de Campo Grande à entr. MS-338(B), após o contorno de Santa Rita do Pardo (227,2 km no briefing);
 MS-CEL;agesul;MS-338;MS;286.11;346.27;;Rota da Celulose: MS-338 da entr. MS-040(B), após o contorno de Santa Rita do Pardo, à entr. MS-395 (59,1 km no briefing);
 MS-CEL;agesul;MS-395;MS;65.36;73.09;;Rota da Celulose: MS-395 da entr. BR-267 (Bataguassu) à entr. MS-338 (7,7 km no briefing);
-MT-L1;osm;MT-160|MT-220|MT-242|MT-338;MT;;;;Lote 1 MT (Vale do Arinos): MT-160/220/242/338 entre Juara, Itanhangá e Ana Terra (237,59 km no edital), OpenStreetMap na caixa do lote;-12.95,-57.55,-11.05,-56.20
-MT-L2;osm;MT-010|MT-160|MT-235|MT-249|MT-480;MT;;;;Lote 2 MT (Rota da Produção): MT-010/160/235/249/480 entre Nova Mutum, São José do Rio Claro e Campo Novo do Parecis (418,56 km no edital), OpenStreetMap na caixa do lote;-14.35,-58.05,-13.15,-55.95
+MT-L1;osm;MT-160|MT-220|MT-242|MT-338;MT;;;;Lote 1 MT (Vale do Arinos): MT-160/220/242/338 entre Juara, Itanhangá e Ana Terra (237,59 km no edital), OpenStreetMap na caixa do lote;-12.45,-57.60,-11.10,-56.40
+MT-L2;osm;MT-010|MT-160|MT-235|MT-249|MT-480;MT;;;;Lote 2 MT (Rota da Produção): MT-010/160/235/249/480 entre Nova Mutum, São José do Rio Claro e Campo Novo do Parecis (418,56 km no edital), OpenStreetMap na caixa do lote;-14.10,-58.00,-13.00,-56.00
 MT-L5;osm;MT-020|MT-326;MT;;;;Lote 5 MT (CS Rota da Integração): MT-020 Paranatinga-Canarana (279,78 km) e MT-326 entr. BR-158-entr. MT-020 (28,59 km), DF 2025 da SPE, OpenStreetMap na caixa do lote;-14.55,-54.15,-13.25,-52.10
-MT-L6;osm;MT-020|MT-140|MT-225|MT-244|MT-251;MT;;;;Lote 6 MT (Rota Multimodal): MT-020/140/225/244/251 entre Chapada dos Guimarães, Santa Rita do Trivelato, Vera e Sinop (634,35 km no edital), OpenStreetMap na caixa do lote;-15.55,-56.10,-11.80,-54.60
+MT-L6;osm;MT-020|MT-140|MT-225|MT-244|MT-251;MT;;;;Lote 6 MT (Rota Multimodal): MT-020/140/225/244/251 entre Chapada dos Guimarães, Santa Rita do Trivelato, Vera e Sinop (634,35 km no edital), OpenStreetMap na caixa do lote;-15.50,-55.60,-11.80,-54.60
 MT-L8;osm;MT-170|MT-220|MT-320;MT;;;;Lote 8 MT (Rota Juruena): MT-170/220/320 entre Juara, Brasnorte, Castanheira e Juína (344,15 km no edital), OpenStreetMap na caixa do lote;-12.40,-59.10,-10.90,-57.55
 PI-TCER;osm;PI-397|PI-262;PI;;;;Transcerrados (PI): PI-397 e PI-262 na região de Uruçuí/Gurguéia (276,8 km), OpenStreetMap na caixa do lote;-9.60,-46.20,-7.00,-43.90
