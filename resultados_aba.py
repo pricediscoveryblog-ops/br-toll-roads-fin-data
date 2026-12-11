@@ -18,7 +18,17 @@ import plotly.graph_objects as go
 GEO = Path(__file__).resolve().parent / "geo"
 ARQS = ["resultados_leiloes.csv", "resultados_propostas.csv", "resultados_curadoria.csv",
         "resultados_propostas_curadoria.csv", "pipeline_leiloes.csv", "leiloes_historico.csv"]
-CAMPOS_LOTE = ["orgao", "tipo", "lote", "rodovias", "ufs", "extensao_km", "data_leilao", "id_concessao"]
+CAMPOS_LOTE = ["orgao", "tipo", "lote", "rodovias", "ufs", "extensao_km", "data_leilao", "id_concessao", "data_precisao"]
+MESES_RECENTE = 24   # leilão mais antigo que isso sem SPE no cadastro não vira SPE provisória (contrato antigo/encerrado)
+# agência reguladora atual de cada poder concedente (o órgão que licitou pode ser antigo: DNER, DER-SP, DER-PR, DAER-RS...)
+AGENCIAS = [("antt", "ANTT"), ("dner", "ANTT"), ("artesp", "ARTESP"), ("spi", "ARTESP"), ("der-sp", "ARTESP"),
+            ("artemig", "Artemig"), ("der-mg", "Artemig"), ("minas", "Artemig"), ("agems", "AGEMS"), ("agergs", "AGERGS"),
+            ("daer", "AGERGS"), ("agepar", "AGEPAR"), ("der-pr", "AGEPAR"), ("arsp", "ARSP"), ("agetransp", "AGETRANSP"),
+            ("der-rj", "AGETRANSP"), ("agerba", "AGERBA"), ("arpe", "ARPE")]
+COR_AGENCIA = {"ANTT": "#1f77b4", "ARTESP": "#ff7f0e", "Artemig": "#2ca02c", "AGEMS": "#9467bd", "AGERGS": "#8c564b",
+               "AGEPAR": "#e377c2", "ARSP": "#17becf", "AGETRANSP": "#bcbd22", "AGERBA": "#d62728", "ARPE": "#393b79"}
+GENERICOS = {"consorcio", "grupo", "fundo", "fip", "companhia", "concessionaria", "de", "do", "da", "dos", "das", "e", "s", "a", "sa"}
+GENERICOS_2 = {"concessoes", "participacoes", "infraestrutura", "investimentos", "holding", "ltda", "com", "rodovias"}
 FLAG_LEILAO = "leilão — aguardando homologação"
 # apelidos de grupos (nome do proponente -> grupo do cadastro); o resto casa pelo nome do grupo dentro do nome do vencedor
 # (casam no início de palavra do nome do vencedor, sem acento e em minúscula)
@@ -83,7 +93,7 @@ def carregar() -> tuple[pd.DataFrame, pd.DataFrame]:
     # dados do cadastro do lote que o coletor não grava (ex.: contrato vigente de uma otimização)
     if "id_pipeline" in lotes and len(res):
         lk = lotes.set_index("id_pipeline")
-        for c in ("id_concessao", "tipo", "orgao"):
+        for c in ("id_concessao", "tipo", "orgao", "data_precisao"):
             if c in lk:
                 if c not in res:
                     res[c] = ""
@@ -97,8 +107,7 @@ def carregar() -> tuple[pd.DataFrame, pd.DataFrame]:
         for r in cur[cur.vencedor.str.strip().ne("")].itertuples():
             mp = prop.id_pipeline == r.id_pipeline
             if mp.any():
-                kv = _sa(r.vencedor).split()[0]
-                prop.loc[mp, "vencedor"] = prop.loc[mp, "proponente"].map(lambda n: "sim" if _sa(n).split()[:1] == [kv] else "")
+                prop.loc[mp, "vencedor"] = prop.loc[mp, "proponente"].map(lambda n: "sim" if _mesmo_nome(r.vencedor, n) else "")
     # 2º colocado só existe com mais de uma proposta e se não for o próprio vencedor (nomes da ata e da B3 diferem)
     if "segundo_colocado" in res:
         _n = pd.to_numeric(res.get("n_proponentes", ""), errors="coerce")
@@ -128,12 +137,32 @@ def ids_leiloados() -> set:
 
 
 def agencia_do_orgao(orgao: str) -> str:
+    """Agência reguladora atual do poder concedente (DNER -> ANTT, DER-SP -> ARTESP, DER-PR -> AGEPAR, DAER-RS -> AGERGS...)."""
     o = _sa(orgao)
-    for k, v in (("antt", "ANTT"), ("artesp", "ARTESP"), ("spi", "ARTESP"), ("artemig", "Artemig"), ("minas", "Artemig"),
-                 ("agems", "AGEMS"), ("agergs", "AGERGS")):
-        if o.startswith(k) or f"({k}" in o:
+    for k, v in AGENCIAS:
+        if re.search(r"(?:^|[^a-z])" + re.escape(k) + r"(?:$|[^a-z])", o):
             return v
     return str(orgao).split(" ")[0] or "?"
+
+
+def _chave(nome) -> list:
+    """Palavras significativas do nome (sem 'Consórcio', 'Grupo', 'S.A.'...), para casar vencedor e proponente."""
+    return [w for w in re.findall(r"[a-z0-9]+", _sa(nome)) if w not in GENERICOS]
+
+
+def _mesmo_nome(a, b) -> bool:
+    """Mesma 1ª palavra significativa e, quando os dois têm, a mesma 2ª ('Rodovia da Vitória' x 'Rodovia Capixaba')."""
+    ka, kb = _chave(a), _chave(b)
+    if not ka or not kb or ka[0] != kb[0]:
+        return False
+    return len(ka) < 2 or len(kb) < 2 or ka[1] == kb[1] or ka[1] in GENERICOS_2 or kb[1] in GENERICOS_2
+
+
+def data_txt(d, precisao: str) -> str:
+    """Data do leilão na precisão conhecida (dia, mês ou só o ano)."""
+    if pd.isna(d):
+        return ""
+    return f"{d:%Y}" if precisao == "ano" else f"{d:%m/%Y}" if precisao == "mes" else f"{d:%d/%m/%Y}"
 
 
 def _sa(s) -> str:
@@ -213,6 +242,7 @@ def aplicar_no_cadastro(cad: pd.DataFrame, regiao_por_uf: dict) -> tuple[pd.Data
                 + (f" ({oferta})" if oferta else "") + f", grupo {grp} (cálculo próprio). Aguardando homologação e "
                 "assinatura do contrato")
         recente = pd.notna(dt) and dt >= pd.Timestamp.today() - pd.DateOffset(months=12)
+        antigo = not (pd.notna(dt) and dt >= pd.Timestamp.today() - pd.DateOffset(months=MESES_RECENTE))
         if not recente:   # leilão antigo: a SPE já deveria estar no cadastro; o aviso não fala em homologação
             base = (f"Leilão de {quando}: vencedor {r['vencedor']}" + (f" ({oferta})" if oferta else "")
                     + f", grupo {grp} (cálculo próprio). Inclusão automática: a SPE ainda não está no cadastro do app")
@@ -226,7 +256,7 @@ def aplicar_no_cadastro(cad: pd.DataFrame, regiao_por_uf: dict) -> tuple[pd.Data
                     cad.loc[m, "grupo_fonte"] = FLAG_LEILAO
                     avisos[idc] = base + f" da transferência; o cadastro ainda indica o grupo {anterior}."
             continue
-        if _registrado(cad, r):
+        if _registrado(cad, r) or antigo:   # antigo sem cadastro: contrato encerrado/caduco, fica só no histórico
             continue
         i = "L-" + re.sub(r"^[A-Z]-", "", r["id_pipeline"])
         ufs = str(r.get("ufs", "") or "")
@@ -298,7 +328,7 @@ REGIAO_UF = {"AC": "Norte", "AM": "Norte", "AP": "Norte", "PA": "Norte", "RO": "
              "PI": "Nordeste", "RN": "Nordeste", "SE": "Nordeste", "DF": "Centro-Oeste", "GO": "Centro-Oeste",
              "MS": "Centro-Oeste", "MT": "Centro-Oeste", "ES": "Sudeste", "MG": "Sudeste", "RJ": "Sudeste",
              "SP": "Sudeste", "PR": "Sul", "RS": "Sul", "SC": "Sul"}
-AGRUP = {"Lote": None, "Ano do leilão": "ano", "Região": "regiao", "UF": "uf", "Tipo de leilão": "tipo_rot",
+AGRUP = {"Lote": None, "Ano do leilão": "ano", "Década": "decada", "Região": "regiao", "UF": "uf", "Tipo de leilão": "tipo_rot",
          "Agência": "agencia", "Nº de proponentes": "faixa_n", "Grupo do vencedor": "grupo_v"}
 
 
@@ -307,6 +337,8 @@ def _base_analise(f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=N
     demais (só leilões por desconto na tarifa, em p.p.) — cálculo próprio."""
     b = f[f.situacao_leilao.str.startswith("realizado")].copy()
     b["ano"] = b.data.dt.year.astype("Int64").astype(str)
+    b["ano_n"] = b.data.dt.year
+    b["decada"] = (b.ano_n // 10 * 10).astype("Int64").astype(str) + "s"
     b["rotulo"] = b.lote.str.slice(0, 42) + " (" + b.ano + ")"
     b["faixa_n"] = b.n_prop_n.map(lambda n: "" if pd.isna(n) else ("1 (proposta única)" if n == 1 else
                                                                     "2" if n == 2 else "3" if n == 3 else "4 ou mais"))
@@ -343,20 +375,44 @@ def _explode(b: pd.DataFrame, chave: str) -> pd.DataFrame:
     return e
 
 
+def _periodo(col, base: pd.DataFrame, key: str) -> tuple[int, int] | None:
+    """Seletor de período (ano inicial e final do leilão) de um gráfico; devolve (ano_ini, ano_fim)."""
+    anos = sorted(int(a) for a in base.ano_n.dropna().unique())
+    if not anos:
+        return None
+    if len(anos) == 1:
+        col.caption(f"Período: {anos[0]}")
+        return anos[0], anos[0]
+    ini, fim = col.select_slider("Período (ano do leilão)", options=anos, value=(anos[0], anos[-1]), key=key,
+                                 help="Restringe o gráfico aos leilões realizados entre os dois anos (inclusive).")
+    return ini, fim
+
+
+def _no_periodo(base: pd.DataFrame, per) -> pd.DataFrame:
+    if not per:
+        return base
+    return base[base.ano_n.between(per[0], per[1])]
+
+
 def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=None) -> None:
     b = _base_analise(f, prop, grupos, grupo_por_id)
     if b.empty:
         return
     st.subheader("Concorrência: número de propostas por leilão")
     c1, c2 = st.columns([3, 2])
-    ag = c1.radio("Agrupar por", ["Lote", "Ano do leilão", "Região", "UF", "Tipo de leilão", "Agência"],
+    ag = c1.radio("Agrupar por", ["Lote", "Ano do leilão", "Década", "Região", "UF", "Tipo de leilão", "Agência"],
                   horizontal=True, key="rl_np_ag")
     bn = b[b.n_prop_n.notna()]
-    if ag == "Lote":
+    per = _periodo(c2, bn, "rl_np_per")
+    bn = _no_periodo(bn, per)
+    if bn.empty:
+        st.info("Sem leilões com número de propostas no período escolhido.")
+    if bn.empty:
+        pass
+    elif ag == "Lote":
         d = bn.sort_values("data")
         fig = go.Figure(go.Bar(x=d.rotulo, y=d.n_prop_n, text=d.n_prop_n.astype(int), textposition="outside",
-                               marker_color=d.agencia.map({"ANTT": "#1f77b4", "ARTESP": "#ff7f0e", "Artemig": "#2ca02c",
-                                                           "AGEMS": "#9467bd", "AGERGS": "#8c564b"}).fillna("#7f7f7f"),
+                               marker_color=d.agencia.map(COR_AGENCIA).fillna("#7f7f7f"),
                                customdata=d[["agencia", "vencedor"]].values,
                                hovertemplate="%{x}<br>%{customdata[0]}<br>Propostas: %{y}<br>Vencedor: %{customdata[1]}<extra></extra>"))
         fig.add_hline(y=bn.n_prop_n.mean(), line_dash="dot", annotation_text=f"média {bn.n_prop_n.mean():.1f}".replace(".", ","))
@@ -371,7 +427,8 @@ def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=N
                                hovertemplate="%{x}<br>Média de propostas: %{y:.2f}<br>Leilões: %{customdata[0]}"
                                              "<br>Com proposta única: %{customdata[1]:.0%}<extra></extra>"))
         fig.update_layout(height=400, margin=dict(t=30, b=10), yaxis_title="Média de propostas por leilão")
-    st.plotly_chart(fig, width="stretch")
+    if not bn.empty:
+        st.plotly_chart(fig, width="stretch")
     c2.caption("Rótulo das barras agrupadas: média de propostas (nº de leilões). Lote em mais de uma UF/região entra em "
                "cada uma. Leilões sem o número de propostas na fonte ficam fora — cálculo próprio.")
 
@@ -385,8 +442,10 @@ def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=N
            "Desconto vencedor": "desc_vencedor"}[med]
     ag2 = m2.radio("Agrupar por", list(AGRUP), horizontal=True, key="rl_dist_ag")
     bd = b[b[col].notna()]
+    per2 = _periodo(st.columns([3, 2])[0], bd, "rl_dist_per")
+    bd = _no_periodo(bd, per2)
     if bd.empty:
-        st.info("Sem leilões com essa medida no filtro atual.")
+        st.info("Sem leilões com essa medida no filtro atual / período escolhido.")
         return
     unid = "p.p." if col != "desc_vencedor" else "%"
     if ag2 == "Lote":
@@ -422,8 +481,10 @@ def _analises(st, f: pd.DataFrame, prop: pd.DataFrame, grupos=(), grupo_por_id=N
 
 def render(st, baixar_botao, grupos=(), grupo_por_id=None) -> None:
     res, prop = carregar()
-    st.caption("Resultado dos leilões dos lotes do pipeline e, como histórico, dos leilões rodoviários desde 2022 (federais e "
-               "estaduais de SP, MG, MS e RS). Fontes: atas "
+    st.caption("Resultado dos leilões dos lotes do pipeline e, como histórico, dos leilões de concessões rodoviárias desde a 1ª "
+               "etapa federal (1994-95): federais (DNER/ANTT) e estaduais de SP, MG, MS, RS, PR, BA, ES, RJ e PE. A coluna "
+               "Agência mostra o regulador atual do poder concedente (ex.: DNER -> ANTT, DER-PR -> AGEPAR, DAER-RS -> AGERGS). "
+               "Nos leilões antigos a data pode ter só mês ou ano e várias ofertas não foram levantadas (ver Observação). Fontes: atas "
                "da Comissão de Outorga / Comissão de Processo Competitivo nas páginas dos projetos na ANTT (proposta "
                "escrita de cada proponente, viva-voz, vencedor e aporte) e notícias de leilões da B3; para SP "
                "(SPI-SP/ARTESP), notícia da B3 ou curadoria. A verificação começa no dia seguinte à data prevista do "
@@ -464,7 +525,8 @@ def render(st, baixar_botao, grupos=(), grupo_por_id=None) -> None:
             + ". Enquanto isso o lote continua no pipeline.")
 
     tab = pd.DataFrame({
-        "Data": f.data.dt.strftime("%d/%m/%Y"), "Agência": f.agencia, "Lote": f.lote, "Tipo": f.tipo_rot,
+        "Data": [data_txt(d, p) for d, p in zip(f.data, f.get("data_precisao", pd.Series([""] * len(f), index=f.index)))],
+        "Agência": f.agencia, "Lote": f.lote, "Tipo": f.tipo_rot,
         "Rodovias": f.rodovias, "UF": f.ufs, "Situação": f.situacao_leilao, "Vencedor": f.vencedor,
         "Grupo do vencedor": [grupo_controlador(v, g, i, grupos, grupo_por_id) for v, g, i in
                               zip(f.vencedor, f.get("grupo", pd.Series([""] * len(f), index=f.index)),
@@ -505,7 +567,8 @@ def render(st, baixar_botao, grupos=(), grupo_por_id=None) -> None:
     com_prop = [i for i in f.id_pipeline if not prop.empty and prop.id_pipeline.eq(i).any()]
     if com_prop:
         st.subheader("Propostas por leilão")
-        nomes = {r.id_pipeline: f"{r.lote} — {r.data:%d/%m/%Y}" if pd.notna(r.data) else r.lote for r in f.itertuples()}
+        nomes = {r.id_pipeline: f"{r.lote} — {data_txt(r.data, getattr(r, 'data_precisao', ''))}" if pd.notna(r.data) else r.lote
+                 for r in f.itertuples()}
         sel = st.selectbox("Leilão", com_prop, format_func=lambda i: nomes.get(i, i), key="rl_sel")
         p = prop[prop.id_pipeline == sel].copy()
         un = (p.unidade.replace("", pd.NA).dropna().iloc[0] if p.unidade.ne("").any() else "")

@@ -83,9 +83,15 @@ durante o ciclo de investimento, o payback e a TIR.
 **O que mostra.** O resultado de cada leilão do pipeline cuja data já passou: se ocorreu, vencedor, critério (desconto
 na tarifa básica de pedágio ou outorga), oferta vencedora, aporte de recursos, número de proponentes, 2º colocado e a
 proposta de cada participante (proposta escrita e oferta final no viva-voz). Inclui também, como histórico (marcado "Histórico
-(fora do pipeline)"), os leilões rodoviários realizados desde 2022: federais (ANTT, concessões novas, relicitações e
-otimizações) e estaduais de SP, MG, MS e RS. Nos federais, as propostas vêm das atas da ANTT; nos estaduais, da nota
-da B3 ou do noticiário, por curadoria (fonte na tabela).
+(fora do pipeline)"), os leilões de concessões rodoviárias realizados desde a 1ª etapa federal (1994-95): federais
+(DNER/ANTT: concessões novas, relicitações e otimizações) e estaduais de SP, MG, MS, RS, PR, BA, ES, RJ e PE. A coluna
+Agência mostra o regulador atual do poder concedente (DNER -> ANTT, DER-SP -> ARTESP, DER-MG -> Artemig, DER-PR ->
+AGEPAR, DAER-RS -> AGERGS). Nos federais recentes, as propostas vêm das atas da ANTT; nos federais de 2007 a 2026, do
+quadro "Participantes - Leilões 2007-2026" do Road Show do Ministério dos Transportes; nos estaduais e nos antigos, da
+nota da B3 ou do noticiário, por curadoria (fonte na tabela). Nos leilões dos anos 1990 a data pode ter só o ano (data
+do contrato) e as ofertas em geral não foram levantadas: a linha aparece na tabela e na contagem, mas fica fora dos
+gráficos que dependem do dado que falta. Leilão antigo sem SPE no cadastro (contrato encerrado ou caduco) fica só no
+histórico, sem virar SPE provisória.
 
 **Como funciona.** A partir do dia seguinte à data prevista do leilão, um robô verifica, duas vezes por dia, as atas da
 Comissão de Outorga / Comissão de Processo Competitivo na página do projeto na ANTT e as notícias de leilões da B3. Com
@@ -106,11 +112,13 @@ curadoria.
 - Filtros (botões): agência, tipo (nova concessão/otimização) e origem (pipeline/histórico).
 - Coluna **Proponentes e ofertas**: todos os que deram lance, com a oferta final de cada um (viva-voz quando houve).
 - As quatro primeiras colunas da tabela (data, agência, lote, tipo) ficam fixas ao rolar para a direita.
-- **Concorrência**: número de propostas por leilão, ou a média por ano, região, UF, tipo de leilão ou agência (lote
-  em mais de uma UF/região entra em cada uma).
+- **Concorrência**: número de propostas por leilão, ou a média por ano, década, região, UF, tipo de leilão ou agência
+  (lote em mais de uma UF/região entra em cada uma). O seletor **Período** restringe o gráfico aos leilões entre dois
+  anos.
 - **Distância entre o vencedor e os concorrentes**: oferta final do vencedor menos a do 2º colocado ou menos a média
   dos demais (p.p. de desconto), ou o próprio desconto vencedor, por lote ou agrupado por ano, região, UF, tipo,
-  agência, nº de proponentes ou grupo do vencedor (caixa com mediana, quartis, média e cada leilão como ponto).
+  agência, nº de proponentes ou grupo do vencedor (caixa com mediana, quartis, média e cada leilão como ponto). Tem
+  também o seletor **Período** (ano inicial e final), independente do primeiro gráfico.
 - **Propostas por leilão**: escolha um leilão para ver a tabela e o gráfico das ofertas de cada proponente.
 - Avisos no topo listam leilões com data passada e resultado ainda não confirmado (aguardando ata, sem confirmação,
   possível adiamento).
