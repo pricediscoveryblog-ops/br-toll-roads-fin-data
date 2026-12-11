@@ -68,6 +68,17 @@ def carregar() -> tuple[pd.DataFrame, pd.DataFrame]:
     if res.empty:
         res = pd.DataFrame(columns=["id_pipeline", "origem", *CAMPOS_LOTE, "situacao_leilao"])
     res = res.copy()
+    # leiloes_historico.csv manda nos lotes históricos: linha histórica que saiu dele (curadoria retirou por falta de
+    # fonte) não aparece, e data/lote/órgão vêm dele, não da cópia antiga que o coletor guardou
+    if "id_pipeline" in lotes and len(res) and "origem" in res:
+        hist = lotes[lotes.origem.eq("histórico")].set_index("id_pipeline")
+        res = res[~(res.origem.eq("histórico") & ~res.id_pipeline.isin(hist.index))].copy()
+        mh = res.origem.eq("histórico")
+        for c in CAMPOS_LOTE:
+            if c in hist:
+                if c not in res:
+                    res[c] = ""
+                res.loc[mh, c] = res.loc[mh, "id_pipeline"].map(hist[c]).fillna(res.loc[mh, c])
     res["curadoria"] = ""
     if not cur.empty:
         for r in cur.to_dict("records"):
