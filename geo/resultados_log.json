@@ -1,5 +1,5 @@
 {
- "executado_em": "2026-12-11T03:53:42+00:00",
+ "executado_em": "2026-12-11T04:06:53+00:00",
  "hoje": "2026-12-11",
  "_b3": [
   "B3: 9 notícias na lista, 2 de leilões"
@@ -8,6 +8,7 @@
  "H-ANTT-DUTRA1995": [],
  "H-ANTT-CONCER1995": [],
  "H-ANTT-CRT1995": [],
+ "H-RJ-1996-VIALAGOS": [],
  "H-ANTT-CONCEPA1997": [],
  "H-PR-1997-L1": [],
  "H-PR-1997-L2": [],
@@ -25,6 +26,12 @@
  "H-SP-1998-RENOVIAS": [],
  "H-SP-1998-VIAOESTE": [],
  "H-SP-1998-ECOVIAS": [],
+ "H-RS-1998-METRO": [],
+ "H-RS-1998-LAJEADO": [],
+ "H-RS-1998-CARAZINHO": [],
+ "H-RS-1998-VACARIA": [],
+ "H-RS-1998-SCRUZ": [],
+ "H-RS-1998-GRAMADO": [],
  "H-ES-1998-RODOSOL": [],
  "H-RS-ECOSUL1998": [],
  "H-BA-2000-CLN": [],
@@ -50,6 +57,7 @@
  "H-ANTT-2009-VBAHIA": [],
  "H-BA-2010-BA093": [],
  "H-SP-2010-SPMAR": [],
+ "H-PE-2011-ATLANTICO": [],
  "H-ANTT-2012-ECO101": [],
  "H-ANTT-2013-BR050": [],
  "H-ANTT-2013-BR163MT": [],
