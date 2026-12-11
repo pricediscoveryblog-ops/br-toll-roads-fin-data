@@ -180,8 +180,6 @@ H-SP-2008-AYRTON;3;BR Vias [estimativa];proposta escrita;28.28;% de desconto;
 H-SP-2008-AYRTON;4;Invepar [estimativa];proposta escrita;26.11;% de desconto;
 H-SP-2008-AYRTON;5;CCR [estimativa];proposta escrita;11.20;% de desconto;
 H-SP-2008-AYRTON;6;Cibe [estimativa];proposta escrita;11.00;% de desconto;
-H-SP-2014-TAMOIOS;1;Queiroz Galvão;proposta escrita;100.00;% de desconto na contraprestação/aporte (PPP);sim
-H-SP-2014-TAMOIOS;2;Consórcio Via Nova Tamoios (Ecorodovias);proposta escrita;75.00;% de desconto na contraprestação/aporte (PPP);
 H-SP-2017-CALCADOS;1;Arteris;proposta escrita;1213000000;R$;sim
 H-SP-2017-CALCADOS;2;Ecorodovias;proposta escrita;727000000.00;R$;
 H-SP-2018-RODOANELN;1;Ecorodovias;proposta escrita;883000000;R$;sim
@@ -204,3 +202,23 @@ H-SP-LITORAL;1;Consórcio Novo Litoral;proposta escrita;10.17;% de desconto na c
 H-SP-LITORAL;2;Acciona;proposta escrita;1.00;% de desconto na contraprestação/aporte (PPP);
 H-MG-LIBERDADE;1;Consórcio Rota da Liberdade;proposta escrita;13.20;% de desconto na contraprestação/aporte (PPP);sim
 H-MG-LIBERDADE;2;Houer Consultoria e Concessões;proposta escrita;0.02;% de desconto na contraprestação/aporte (PPP);
+H-ANTT-MSVIA;1;Motiva Infraestrutura de Mobilidade S.A;proposta escrita;0.00;% de desconto;sim
+H-ANTT-ECO101;1;Ecorodovias Concessões e Serviços S.A;proposta escrita;0.00;% de desconto;sim
+H-ANTT-FLUMINENSE;1;Arteris S.A;proposta escrita;0.00;% de desconto;sim
+H-ANTT-PRL2;1;Consórcio Infraestrutura PR;proposta escrita;0.08;% de desconto;sim
+H-MG-SULMINAS;1;Consórcio Infraestrutura MG (EPR);proposta escrita;14.90;% de desconto na contraprestação/aporte (PPP);sim
+H-MG-SULMINAS;2;Monte Rodovias;proposta escrita;;% de desconto na contraprestação/aporte (PPP);
+H-SP-SOROCABANA;1;CCR;viva-voz (oferta final);1601000000;R$;sim
+H-SP-SOROCABANA;2;Ecorodovias;viva-voz (oferta final);1600000000;R$;
+H-SP-SOROCABANA;3;EPR;proposta escrita;;R$;
+H-SP-SOROCABANA;4;Pátria Investimentos;proposta escrita;;R$;
+H-SP-2008-RODOANELO;1;Consórcio Integração Oeste (CCR/Encalso);proposta escrita;61.05;% de desconto;sim
+H-SP-2008-RODOANELO;2;Consórcio Odebrecht/BR Vias/Cibe;proposta escrita;58.00;% de desconto;
+H-SP-2008-RODOANELO;3;Consórcio Triunfo/Iberpistas;proposta escrita;27.34;% de desconto;
+H-SP-2008-RODOANELO;4;Queiroz Galvão;proposta escrita;25.11;% de desconto;
+H-SP-2008-RODOANELO;5;OHL;proposta escrita;23.98;% de desconto;
+H-SP-2014-TAMOIOS;1;Queiroz Galvão;proposta escrita;100.00;% de desconto na contraprestação/aporte (PPP);sim
+H-SP-2014-TAMOIOS;2;Consórcio Via Nova Tamoios (Ecorodovias);proposta escrita;75.00;% de desconto na contraprestação/aporte (PPP);
+H-SP-2014-TAMOIOS;3;Proponente 3 (não divulgado);proposta escrita;;% de desconto na contraprestação/aporte (PPP);
+H-SP-2014-TAMOIOS;4;Proponente 4 (não divulgado);proposta escrita;;% de desconto na contraprestação/aporte (PPP);
+H-BA-2010-BA093;1;Consórcio Bahia Norte (Invepar e Odebrecht);proposta escrita;30.75;% de desconto;sim
