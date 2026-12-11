@@ -24,6 +24,9 @@ Fontes (todas públicas):
 - RS (AGERGS): camada "Rodovias concedidas no RS" do DAER-RS na IEDE-RS (iede.rs.gov.br, DAER/Rodovias_concedidas_no_RS),
   que já atribui cada segmento do SRE à concessionária (coluna `concessao`: SACYR = Rota de Santa Maria, CSG = Caminhos
   da Serra Gaúcha). Cópia de reserva em geo/daer_rs_concedidas.geojson.
+- MT (AGER-MT) e PI (ARSEPI): sem base oficial aberta com km. Rodovias estaduais dos lotes pelo OpenStreetMap (vias com
+  a `ref` da rodovia, recortadas na caixa do lote), coluna `base` = `osm` em geo/complementos_tracados.csv, com
+  `rodovia` = refs separadas por "|" e `bbox` = lat_sul,lon_oeste,lat_norte,lon_leste. Traçado preliminar (o app avisa).
 - SP (ARTESP): KMZ oficiais por lote do dataset "malha-rodoviaria" do portal de dados abertos da ARTESP.
   O portal só é acessível de redes abertas (GitHub Actions); se falhar, os lotes de SP ficam de fora e o app usa o
   ponto aproximado do cadastro.
@@ -316,6 +319,33 @@ def tracados_daer_rs(log: list) -> list[dict]:
     return feats
 
 
+def tracados_osm(comp: pd.DataFrame, log: list) -> list[dict]:
+    """Linhas `osm` dos complementos: vias do OpenStreetMap com a ref de cada rodovia, recortadas na caixa do lote.
+    Uma única consulta ao Overpass (servidores públicos limitam a frequência). Sem km oficiais: km_ini/km_fim vazios."""
+    osm = comp[comp.base.eq("osm")]
+    if osm.empty:
+        return []
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from gerar_pipeline import bbox, linhas_osm, overpass  # import tardio: gerar_pipeline importa este módulo
+    pedidos = [([x.strip() for x in r.rodovia.split("|") if x.strip()], bbox(r.bbox)) for r in osm.itertuples()]
+    elems = overpass(pedidos, log)
+    feats = []
+    for r, (refs, caixa) in zip(osm.itertuples(), pedidos):
+        tot = 0.0
+        for ref in refs:
+            linhas = linhas_osm(elems, ref, caixa)
+            if not linhas:
+                log.append(f"OSM sem via: {r.id_concessao} {ref}")
+                continue
+            f = feature(r.id_concessao, ref, r.uf, None, None, linhas,
+                        f"OpenStreetMap (ref {ref}, recorte na caixa do lote), traçado preliminar; critério: {r.criterio}")
+            f["properties"]["preliminar"] = True
+            tot += f["properties"]["km_tracado"]
+            feats.append(f)
+        log.append(f"OSM {r.id_concessao}: {tot:,.0f} km desenhados")
+    return feats
+
+
 def br_num(rod: str) -> str | None:
     m = re.match(r"^\s*BR[-\s]*(\d{1,3})", str(rod), re.I)
     return m.group(1).zfill(3) if m else None
@@ -454,7 +484,11 @@ def main() -> None:
     tr = pd.read_parquet(io.BytesIO(baixar(URL_TRECHOS)))
     fonte_snv = f"SNV {snv.versao} (DNIT)"
 
-    comp = pd.read_csv(COMPLEMENTOS, sep=";", dtype={"km_ini": float, "km_fim": float}, keep_default_na=False)
+    comp = pd.read_csv(COMPLEMENTOS, sep=";", dtype=str, keep_default_na=False)
+    comp["km_ini"] = pd.to_numeric(comp.km_ini, errors="coerce")
+    comp["km_fim"] = pd.to_numeric(comp.km_fim, errors="coerce")
+    if "bbox" not in comp:
+        comp["bbox"] = ""
     ignorar = {(r.id_concessao, br_num(r.rodovia), r.uf, round(r.km_ini, 1), round(r.km_fim, 1))
                for r in comp.itertuples() if r.base == "ignorar"}
 
@@ -506,7 +540,7 @@ def main() -> None:
     der_ms = agesul_ms(rods_ms, log)
     for r in comp.itertuples():
         excl = r.excluir_adm or None
-        if r.base == "ignorar":
+        if r.base in ("ignorar", "osm"):
             continue
         if r.base == "derpr":
             chave = re.search(r"(\d{1,3})\s*$", r.rodovia).group(1).zfill(3)
@@ -534,6 +568,8 @@ def main() -> None:
             feats.append(feature(r.id_concessao, rot, r.uf, r.km_ini, kf, linhas, f"{fonte}; critério: {r.criterio}"))
         else:
             log.append(f"complemento sem geometria: {r.id_concessao} {r.rodovia}/{r.uf}")
+    # 2b) lotes estaduais sem base oficial aberta (MT, PI): OpenStreetMap recortado na caixa do lote (preliminar)
+    feats += tracados_osm(comp, log)
     # 3) RS: camada de rodovias concedidas do DAER-RS
     feats += tracados_daer_rs(log)
     # 4) SP
