@@ -1,16 +1,15 @@
 {
- "executado_em": "2026-12-12T04:30:56+00:00",
- "hoje": "2026-12-12",
+ "executado_em": "2026-12-19T16:03:10+00:00",
+ "hoje": "2026-12-19",
  "_b3": [
-  "B3: 9 notícias na lista, 2 de leilões"
+  "B3: 9 notícias na lista, 4 de leilões"
  ],
- "P-ANTT-PEQUI": [
-  "erro ao abrir https://www.gov.br/antt/pt-br/assuntos/rodovias/reestruturacao-de-contratos-de-concessao/BR-060-153-DF-GO%20-%20CONCEBRA/processo-competitivo/condicoes-bndes/condicoes-de-apoio-a-alienacao-da-rota-do-pequi-br-153-br-060-processo-competitivo-no-03-2026: <urlopen error [Errno 111] Connection refused>",
-  "16 páginas lidas, 2 atas",
-  "ata: ATA DE ABERTURA DOS ENVELOPES E DIVULGAÇÃO DO RESULTADO DO PROCESSO COMPETITIVO Nº 3-2026 (4670 caracteres) https://www.gov.br/antt/pt-br/assuntos/rodovias/reestruturacao-de-contratos-de-concessao/BR-060-153-DF-GO%20-%20CONCEBRA/processo-competitivo/comissao-de-processo-competitivo/ata-de-abertura-dos-envelopes-e-divulgacao-do-resultado-do-processo-competitivo-no-3-2026",
-  "  lido: 3 propostas, vencedor='Lucena Infraestrutura LTDA', final=12.6, inabilitado=False | trecho:  eletrônico da B3, pelo Diretor da Sessão Pública de Leilão da B3 S.A. Após a abertura do envelope, da Proposta Econômica Escrita, verificou-se o valor de desconto ofertado sobre a Tarifa Básica de Pedágio (%): 1) Consórcio Caminhos do Pequi. – 7,55%. 2) Lucena Infraestrutura LTDA – 12,60%, 3) Way Concessões S.A. – 5,50%. Diante disso, o Diretor da Sessão Pública de Leilão declarou como vencedora do certame a proponente Lucena Infraestrutura LTDA, com a alienação de 100% (cem por cento) das ações da Concessionária das Rodovias Centrais do Brasil S.A. - Concebra, em virtude do desconto final ofertado de 12,60%. As vias eletrônicas dos volumes 1 e 2 entregues estão em posse da Comissão de Processo Competitivo para respectiva análise, já o volume 3 com os documentos de qualificação deverá ser",
-  "ata: ATA DE ENTREGA ELETRÔNICA DE DOCUMENTOS NO PROCESSO COMPETITIVO Nº 3-2026 (4857 caracteres) https://www.gov.br/antt/pt-br/assuntos/rodovias/reestruturacao-de-contratos-de-concessao/BR-060-153-DF-GO%20-%20CONCEBRA/processo-competitivo/comissao-de-processo-competitivo/ata-de-entrega-eletronica-de-documentos-no-processo-competitivo-no-3-2026",
-  "  lido: 0 propostas, vencedor='', final=None, inabilitado=False | trecho: AGÊNCIA NACIONAL DE TRANSPORTES TERRESTRES ATA DE ENTREGA ELETRÔNICA DE DOCUMENTOS NO PROCESSO COMPETITIVO No 3/2026 Processo competitivo de alienação de 100% (cem por cento) das ações da Concessionária das Rodovias Centrais do Brasil S.A. – Concebra (Rota do Pequi) (BR-060/153/DF/GO) Aos oito dias do mês de dezembro do ano de dois mil e vinte e seis, lavra-se a presente Ata para registrar os fatos ocorridos durante o período destinado à entrega dos envelopes dos Volumes 1 e 2 do Processo Compet",
+ "P-ANTT-2JULHO": [
+  "11 páginas lidas, 2 atas",
+  "ata: ATA DE ABERTURA DAS PROPOSTAS ECONÔMICAS ESCRITAS E DIVULGAÇÃO DO RESULTADO DO LEILÃO DO EDITAL DE CONCESSÃO Nº 03-2026 (5525 caracteres) https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias/BR-116-324-BA/copy_of_arquivos-para-download/comissao-de-outorga/ata-de-abertura-das-propostas-economicas-escritas-e-divulgacao-do-resultado-do-leilao-do-edital-de-concessao-no-03-2026",
+  "  lido: 2 propostas, vencedor='Warehouse Infra Rodovias S.A', final=19.45, inabilitado=False | trecho: riam apresentar novas propostas de desconto sobre a Tarifa Básica de Pedágio. A proponente Warehouse Infra Rodovias S.A. ofertou um desconto final de 19,45%, enquanto a proponente Consórcio Independência 116 & 324 não apresentou nova proposta, finalizando com um desconto de 19,15%. O Diretor da Sessão Pública não obteve mais propostas, dando encerramento à etapa de viva-voz. Assim, foi declarada vencedora a proponente Warehouse Infra Rodovias S.A, representada pela corretora Necton investimentos SP, em virtude do desconto final ofertado de 19,45%, com aporte de R$ 207.352.516,85 (duzentos e sete milhões, trezentos e cinquenta e dois mil quinhentos e dezesseis reais e oitenta e cinco centavos), na data-base dos estudos técnicos. As vias eletrônicas dos volumes 1 e 2 entregues estão em posse",
+  "ata: ATA DE ENTREGA ELETRÔNICA DE DOCUMENTOS DO EDITAL DE CONCESSÃO Nº 03-2026 (4211 caracteres) https://www.gov.br/antt/pt-br/assuntos/rodovias/novos-projetos-em-rodovias/BR-116-324-BA/copy_of_arquivos-para-download/comissao-de-outorga/ata-de-entrega-eletronica-de-documentos-do-edital-de-concessao-no-03-2026",
+  "  lido: 0 propostas, vencedor='', final=None, inabilitado=False | trecho: AGÊNCIA NACIONAL DE TRANSPORTES TERRESTRES ATA DE ENTREGA ELETRÔNICA DE DOCUMENTOS DO EDITAL DE CONCESSÃO No 03/2026 Concessão do Sistema Rodoviário composto pelas rodovias BR-116/324/BA - Rota 2 de Julho Aos quatorze dias do mês de dezembro do ano de dois mil e vinte e seis, lavra-se a presente Ata para registrar os fatos ocorridos durante o período des)nado à entrega dos volumes rela)vos à Garan)a da Proposta e à Proposta Econômica Escrita do Edital de Concessão no 03/2026. A Comissão de Outor",
   "B3: erro ao ler nan: unknown url type: 'nan'"
  ]
 }
