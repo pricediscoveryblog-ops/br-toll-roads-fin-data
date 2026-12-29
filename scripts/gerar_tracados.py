@@ -28,8 +28,8 @@ Fontes (todas públicas):
   a `ref` da rodovia, recortadas na caixa do lote), coluna `base` = `osm` em geo/complementos_tracados.csv, com
   `rodovia` = refs separadas por "|" e `bbox` = lat_sul,lon_oeste,lat_norte,lon_leste. Traçado preliminar (o app avisa).
 - SP (ARTESP): KMZ oficiais por lote do dataset "malha-rodoviaria" do portal de dados abertos da ARTESP.
-  O portal só é acessível de redes abertas (GitHub Actions); se falhar, os lotes de SP ficam de fora e o app usa o
-  ponto aproximado do cadastro.
+  O portal só é acessível de redes abertas (GitHub Actions) e oscila: cada arquivo é tentado até 3 vezes e, se ainda
+  assim falhar (ou se a ARTESP retirar o KMZ do portal), o lote mantém o traçado da execução anterior.
 
 Uso:  python scripts/gerar_tracados.py [--sem-artesp] [--snv caminho_ou_url]
 """
@@ -42,6 +42,7 @@ import math
 import os
 import re
 import sys
+import time
 import unicodedata
 import urllib.request
 import zipfile
@@ -417,11 +418,43 @@ def consolidar(linhas: list[LineString]) -> list[LineString]:
     return [g.simplify(GRADE * 0.8) for g in geoms if g.length >= MIN_LEN]
 
 
+def tentar(funcao, tentativas: int = 3, espera: float = 10):
+    """Repete a leitura quando o portal oscila (erro de rede, resposta cortada, página de erro no lugar do arquivo)."""
+    for n in range(1, tentativas + 1):
+        try:
+            return funcao()
+        except Exception:  # noqa: BLE001
+            if n == tentativas:
+                raise
+            time.sleep(espera * n)
+
+
+def ler_kmz(url: str) -> list[LineString]:
+    b = baixar(url, timeout=60)
+    if b[:2] == b"PK":
+        z = zipfile.ZipFile(io.BytesIO(b))
+        b = z.read(next(n for n in z.namelist() if n.lower().endswith(".kml")))
+    linhas = linhas_kml(b)
+    if not linhas:
+        raise ValueError("arquivo sem linhas (LineString)")
+    return linhas
+
+
+def manter_artesp(feats: list[dict], anteriores: list[dict], cad: pd.DataFrame, log: list) -> list[dict]:
+    """Lote da ARTESP que tinha traçado na execução anterior e não veio nesta: mantém o anterior (não some do mapa)."""
+    lotes, tem = set(cad[cad.agencia == "ARTESP"].id), {f["properties"]["id_concessao"] for f in feats}
+    volta = [f for f in anteriores if f["properties"]["id_concessao"] in lotes - tem
+             and str(f["properties"].get("fonte", "")).startswith("ARTESP")]
+    for i in sorted({f["properties"]["id_concessao"] for f in volta}):
+        log.append(f"::warning::ARTESP: {i} sem KMZ nesta execução; mantido o traçado da execução anterior")
+    return volta
+
+
 def tracados_artesp(cad: pd.DataFrame, log: list) -> list[dict]:
     try:
-        pac = json.loads(baixar(API_ARTESP, timeout=120))
+        pac = tentar(lambda: json.loads(baixar(API_ARTESP, timeout=120)))
     except Exception as e:  # noqa: BLE001
-        log.append(f"ARTESP: API indisponível ({e}); lotes de SP sem traçado")
+        log.append(f"ARTESP: API indisponível ({e})")
         return []
     sp = cad[cad.agencia == "ARTESP"]
     chaves = {}  # nome normalizado -> id do lote
@@ -430,7 +463,7 @@ def tracados_artesp(cad: pd.DataFrame, log: list) -> list[dict]:
             n = norm(re.sub(r"^L\d+\s*", "", n))
             if len(n) >= 4:
                 chaves[n] = i
-    feats = []
+    feats, limite = [], time.monotonic() + 600
     for r in pac["result"]["resources"]:
         nome_r = str(r.get("name", ""))
         if "KMZ" not in nome_r.upper() and not str(r.get("url", "")).lower().endswith((".kmz", ".kml")):
@@ -442,12 +475,8 @@ def tracados_artesp(cad: pd.DataFrame, log: list) -> list[dict]:
             log.append(f"ARTESP: recurso sem lote no cadastro: {nome_r}")
             continue
         try:
-            b = baixar(r["url"], timeout=300)
-            kml = b
-            if b[:2] == b"PK":
-                z = zipfile.ZipFile(io.BytesIO(b))
-                kml = z.read(next(n for n in z.namelist() if n.lower().endswith(".kml")))
-            linhas = linhas_kml(kml)
+            # depois de 10 min de ARTESP, uma tentativa por arquivo (o workflow tem limite de 30 min)
+            linhas = tentar(lambda: ler_kmz(r["url"]), tentativas=3 if time.monotonic() < limite else 1)
         except Exception as e:  # noqa: BLE001
             log.append(f"ARTESP: falha em {nome_r} ({e})")
             continue
@@ -483,6 +512,10 @@ def main() -> None:
     ap.add_argument("--snv", default=URL_SNV)
     args = ap.parse_args()
     log: list[str] = []
+    try:   # traçados da execução anterior: reserva dos lotes da ARTESP
+        anteriores = json.loads(SAIDA.read_text(encoding="utf-8")).get("features", [])
+    except Exception:  # noqa: BLE001
+        anteriores = []
 
     snv_json = json.loads(baixar(args.snv, timeout=600))
     snv = SNV(snv_json)
@@ -586,6 +619,7 @@ def main() -> None:
     # 4) SP
     if not args.sem_artesp:
         feats += tracados_artesp(cad, log)
+    feats += manter_artesp(feats, anteriores, cad, log)
 
     SAIDA.parent.mkdir(parents=True, exist_ok=True)
     SAIDA.write_text(json.dumps({"type": "FeatureCollection", "snv": snv.versao, "features": feats},
